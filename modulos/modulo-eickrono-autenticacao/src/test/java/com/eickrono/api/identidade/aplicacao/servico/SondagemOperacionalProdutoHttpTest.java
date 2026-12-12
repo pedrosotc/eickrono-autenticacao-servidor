@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.ConfiguradorRestTemplateBackchannelMtls;
-import com.eickrono.api.identidade.infraestrutura.configuracao.PerfilDominioBackchannelProperties;
-import com.eickrono.api.identidade.infraestrutura.integracao.SondagemOperacionalProdutoHttp;
+import com.eickrono.api.identidade.adaptador.saida.integracao.ConfiguradorRestTemplateBackchannelMtls;
+import com.eickrono.api.identidade.adaptador.saida.integracao.PerfilDominioBackchannelProperties;
+import com.eickrono.api.identidade.adaptador.saida.integracao.SondagemOperacionalProdutoHttp;
 import java.io.IOException;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;

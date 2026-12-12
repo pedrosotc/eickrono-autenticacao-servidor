@@ -193,6 +193,11 @@ Ao concluir o cadastro ou o vínculo, o app envia listas confirmadas:
 - `vinculosSociaisConfirmados`;
 - `avataresCadastroConfirmados`.
 
+Cada item social envia `tokenExterno`; para Apple, envia também
+`nonceEsperado`, usado na solicitação do token. O servidor valida essas
+credenciais com o provedor e deriva delas o identificador externo e o e-mail.
+O app não declara esses dois valores como identidade confirmada.
+
 Regra:
 
 - esses dados temporários não substituem o vínculo final em

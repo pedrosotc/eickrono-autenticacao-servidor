@@ -1,9 +1,9 @@
 package com.eickrono.api.identidade.dominio.repositorio;
 
-import com.eickrono.api.identidade.aplicacao.modelo.ParametrosPersistidosSchedulerIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.ControleIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.NovaPendenciaIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.PendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.ParametrosPersistidosSchedulerIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.ControleIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.NovaPendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.PendenciaIntegracaoProduto;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;

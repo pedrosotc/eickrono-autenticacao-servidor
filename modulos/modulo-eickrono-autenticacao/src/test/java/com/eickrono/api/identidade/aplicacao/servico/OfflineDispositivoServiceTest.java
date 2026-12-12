@@ -16,10 +16,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.adaptador.saida.criptografia.HmacSha256JcaAdaptador;
+import com.eickrono.api.identidade.aplicacao.excecao.RegistroDispositivoException;
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.EventoOfflineDispositivo;
@@ -30,11 +30,10 @@ import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TipoEventoOfflineDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.EventoOfflineDispositivoRepositorio;
-import com.eickrono.api.identidade.apresentacao.dto.EventoOfflineDispositivoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.PoliticaOfflineDispositivoResponse;
-import com.eickrono.api.identidade.apresentacao.dto.RegistrarEventosOfflineRequest;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AuditoriaEventoIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.EventoOfflineDispositivoRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.comando.EventoOfflineDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.resultado.PoliticaOfflineDispositivoResultado;
 
 class OfflineDispositivoServiceTest {
 
@@ -115,7 +114,7 @@ class OfflineDispositivoServiceTest {
     void devePublicarPoliticaCentralOffline() {
         inicializarServico(true);
 
-        PoliticaOfflineDispositivoResponse politica = service.obterPolitica();
+        PoliticaOfflineDispositivoResultado politica = service.obterPolitica();
 
         assertThat(politica.permitido()).isTrue();
         assertThat(politica.tempoMaximoMinutos()).isEqualTo(480);
@@ -137,17 +136,17 @@ class OfflineDispositivoServiceTest {
     @DisplayName("deve registrar eventos offline e auditar a reconciliação")
     void deveRegistrarEventosOffline() {
         inicializarServico(true);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        List<EventoOfflineDispositivoComando> eventos = List.of(
+                new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO,
                         OffsetDateTime.now(CLOCK_FIXO).minusMinutes(30),
                         "app entrou em modo offline"),
-                new EventoOfflineDispositivoRequest(
+                new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.RECONCILIACAO_REALIZADA,
                         OffsetDateTime.now(CLOCK_FIXO),
-                        "sincronização concluída")));
+                        "sincronização concluída"));
 
-        service.registrarEventosOffline("sub-123", "token-claro", request);
+        service.registrarEventosOffline("sub-123", "token-claro", eventos);
 
         assertThat(eventosPersistidos).hasSize(2);
         assertThat(eventosPersistidos)
@@ -164,35 +163,39 @@ class OfflineDispositivoServiceTest {
     @DisplayName("deve bloquear reconciliação quando o dispositivo estiver sem confiança")
     void deveBloquearReconcilicaoQuandoDispositivoSemConfianca() {
         inicializarServico(false);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        List<EventoOfflineDispositivoComando> eventos = List.of(new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO,
                         OffsetDateTime.now(CLOCK_FIXO),
-                        "app entrou em modo offline")));
+                        "app entrou em modo offline"));
 
-        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-claro", request))
-                .isInstanceOf(ResponseStatusException.class)
-                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-                .isEqualTo(HttpStatus.LOCKED);
+        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-claro", eventos))
+                .isInstanceOf(RegistroDispositivoException.class)
+                .satisfies(ex -> {
+                    RegistroDispositivoException erro = (RegistroDispositivoException) ex;
+                    assertThat(erro.tipo())
+                            .isEqualTo(RegistroDispositivoException.Tipo.RECONCILIACAO_OFFLINE_BLOQUEADA);
+                    assertThat(erro.getMessage())
+                            .isEqualTo("Dispositivo sem confiança para reconciliação offline");
+                });
     }
 
     @Test
     @DisplayName("deve bloquear evento offline nao permitido pela politica do servidor")
     void deveBloquearEventoOfflineNaoPermitido() {
         inicializarServico(true);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        List<EventoOfflineDispositivoComando> eventos = List.of(new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.ACESSO_OFFLINE_LIBERADO,
                         OffsetDateTime.now(CLOCK_FIXO),
                         "evento nao permitido"
-                )));
+                ));
 
-        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-claro", request))
-                .isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-claro", eventos))
+                .isInstanceOf(RegistroDispositivoException.class)
                 .satisfies(ex -> {
-                    ResponseStatusException erro = (ResponseStatusException) ex;
-                    assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(erro.getReason()).isEqualTo("Tipo de evento offline nao permitido pela politica do servidor");
+                    RegistroDispositivoException erro = (RegistroDispositivoException) ex;
+                    assertThat(erro.tipo()).isEqualTo(RegistroDispositivoException.Tipo.SOLICITACAO_INVALIDA);
+                    assertThat(erro.getMessage())
+                            .isEqualTo("Tipo de evento offline nao permitido pela politica do servidor");
                 });
     }
 
@@ -209,19 +212,18 @@ class OfflineDispositivoServiceTest {
                 eventoOfflineRepositorio(),
                 new AuditoriaService(auditoriaRepositorio()),
                 CLOCK_FIXO);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        List<EventoOfflineDispositivoComando> eventos = List.of(new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO,
                         OffsetDateTime.now(CLOCK_FIXO),
                         "offline desabilitado"
-                )));
+                ));
 
-        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-claro", request))
-                .isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-claro", eventos))
+                .isInstanceOf(RegistroDispositivoException.class)
                 .satisfies(ex -> {
-                    ResponseStatusException erro = (ResponseStatusException) ex;
-                    assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(erro.getReason()).isEqualTo("Uso offline desabilitado pela politica do servidor");
+                    RegistroDispositivoException erro = (RegistroDispositivoException) ex;
+                    assertThat(erro.tipo()).isEqualTo(RegistroDispositivoException.Tipo.USO_OFFLINE_DESABILITADO);
+                    assertThat(erro.getMessage()).isEqualTo("Uso offline desabilitado pela politica do servidor");
                 });
     }
 
@@ -236,19 +238,20 @@ class OfflineDispositivoServiceTest {
                 eventoOfflineRepositorio(),
                 new AuditoriaService(auditoriaRepositorio()),
                 CLOCK_FIXO);
-        RegistrarEventosOfflineRequest request = new RegistrarEventosOfflineRequest(List.of(
-                new EventoOfflineDispositivoRequest(
+        List<EventoOfflineDispositivoComando> eventos = List.of(new EventoOfflineDispositivoComando(
                         TipoEventoOfflineDispositivo.MODO_OFFLINE_ATIVADO,
                         OffsetDateTime.now(CLOCK_FIXO),
                         "token invalido"
-                )));
+                ));
 
-        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-invalido", request))
-                .isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> service.registrarEventosOffline("sub-123", "token-invalido", eventos))
+                .isInstanceOf(RegistroDispositivoException.class)
                 .satisfies(ex -> {
-                    ResponseStatusException erro = (ResponseStatusException) ex;
-                    assertThat(erro.getStatusCode()).isEqualTo(HttpStatus.LOCKED);
-                    assertThat(erro.getReason()).isEqualTo("Token de dispositivo inválido para reconciliação offline");
+                    RegistroDispositivoException erro = (RegistroDispositivoException) ex;
+                    assertThat(erro.tipo())
+                            .isEqualTo(RegistroDispositivoException.Tipo.RECONCILIACAO_OFFLINE_BLOQUEADA);
+                    assertThat(erro.getMessage())
+                            .isEqualTo("Token de dispositivo inválido para reconciliação offline");
                 });
         assertThat(eventosPersistidos).isEmpty();
         assertThat(auditorias).isEmpty();
@@ -265,13 +268,15 @@ class OfflineDispositivoServiceTest {
         return properties;
     }
 
-    private EventoOfflineDispositivoRepositorio eventoOfflineRepositorio() {
-        return (EventoOfflineDispositivoRepositorio) Proxy.newProxyInstance(
-                EventoOfflineDispositivoRepositorio.class.getClassLoader(),
-                new Class<?>[] {EventoOfflineDispositivoRepositorio.class},
+    private EventoOfflineDispositivoRepositorioPortaSaida eventoOfflineRepositorio() {
+        return (EventoOfflineDispositivoRepositorioPortaSaida) Proxy.newProxyInstance(
+                EventoOfflineDispositivoRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {EventoOfflineDispositivoRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "save" -> salvarEvento((EventoOfflineDispositivo) Objects.requireNonNull(args)[0]);
-                    case "findAll" -> List.copyOf(eventosPersistidos);
+                    case "registrar" -> {
+                        salvarEvento((EventoOfflineDispositivo) Objects.requireNonNull(args)[0]);
+                        yield null;
+                    }
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     case "toString" -> "EventoOfflineDispositivoRepositorioFake";
@@ -279,12 +284,15 @@ class OfflineDispositivoServiceTest {
                 });
     }
 
-    private AuditoriaEventoIdentidadeRepositorio auditoriaRepositorio() {
-        return (AuditoriaEventoIdentidadeRepositorio) Proxy.newProxyInstance(
-                AuditoriaEventoIdentidadeRepositorio.class.getClassLoader(),
-                new Class<?>[] {AuditoriaEventoIdentidadeRepositorio.class},
+    private AuditoriaEventoIdentidadeRepositorioPortaSaida auditoriaRepositorio() {
+        return (AuditoriaEventoIdentidadeRepositorioPortaSaida) Proxy.newProxyInstance(
+                AuditoriaEventoIdentidadeRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {AuditoriaEventoIdentidadeRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "save" -> salvarAuditoria((AuditoriaEventoIdentidade) Objects.requireNonNull(args)[0]);
+                    case "salvar" -> {
+                        salvarAuditoria((AuditoriaEventoIdentidade) Objects.requireNonNull(args)[0]);
+                        yield null;
+                    }
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     case "toString" -> "AuditoriaEventoIdentidadeRepositorioFake";
@@ -292,9 +300,8 @@ class OfflineDispositivoServiceTest {
                 });
     }
 
-    private EventoOfflineDispositivo salvarEvento(EventoOfflineDispositivo evento) {
+    private void salvarEvento(EventoOfflineDispositivo evento) {
         eventosPersistidos.add(evento);
-        return evento;
     }
 
     private AuditoriaEventoIdentidade salvarAuditoria(AuditoriaEventoIdentidade auditoria) {
@@ -307,7 +314,13 @@ class OfflineDispositivoServiceTest {
         private final Optional<TokenDispositivo> token;
 
         TokenDispositivoServiceFake(DispositivoProperties properties, Clock clock, TokenDispositivo token) {
-            super(org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.TokenDispositivoRepositorio.class), properties, clock);
+            super(
+                    org.mockito.Mockito.mock(com.eickrono.api.identidade.aplicacao.porta.saida.TokenDispositivoRepositorioPortaSaida.class),
+                    properties,
+                    clock,
+                    new HmacSha256JcaAdaptador(),
+                    null,
+                    (origem, nivel, mensagem, argumentos) -> { });
             this.token = Optional.ofNullable(token);
         }
 
@@ -323,8 +336,8 @@ class OfflineDispositivoServiceTest {
 
         DispositivoIdentidadeServiceFake(Clock clock, DispositivoIdentidade dispositivo) {
             super(
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.DispositivoIdentidadeRepositorio.class),
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio.class),
+                    org.mockito.Mockito.mock(com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoIdentidadeRepositorioPortaSaida.class),
+                    org.mockito.Mockito.mock(com.eickrono.api.identidade.aplicacao.porta.saida.PessoaRepositorioPortaSaida.class),
                     clock);
             this.dispositivo = dispositivo;
         }

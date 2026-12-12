@@ -75,7 +75,7 @@ Hoje os `task definitions` de `stg` ja estao separados por servico no nivel de
 nome de banco:
 
 - `auth` usa `keycloak_stg`
-- `identidade` usa `eickrono_identidade_stg`
+- `identidade` (API Java de autenticação) usa `eickrono_autenticacao_stg`, com Flyway em `autenticacao` e entidades legadas em `public`
 - `thimisu-backend` usa `eickrono_thimisu_stg`
 
 Mas essa separacao ainda acontece no mesmo host RDS:
@@ -101,6 +101,7 @@ ja aceita overrides por servico:
 - `IDENTIDADE_DB_NAME`
 - `IDENTIDADE_DB_USERNAME`
 - `IDENTIDADE_DB_PASSWORD_SECRET_ARN`
+- `DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN`
 - `THIMISU_DB_HOST`
 - `THIMISU_DB_PORT`
 - `THIMISU_DB_NAME`
@@ -109,6 +110,10 @@ ja aceita overrides por servico:
 
 Se nada for informado, o script usa o host compartilhado atual de `stg` como
 default.
+
+O rollout de `identidade` exige `DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN` para
+injetar a senha do Swagger por Secrets Manager. O valor da senha não deve ser
+passado como variável simples nem impresso no terminal.
 
 Arquivo exemplo:
 
@@ -393,6 +398,7 @@ bash ./infraestrutura/prod/ecs/build_push_stg_image.sh \
 Exemplo de execucao real:
 
 ```bash
+export DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN="<ARN do segredo do Swagger>"
 export EICKRONO_STG_HISTORICO="/caminho/para/historico.md"
 
 bash ./infraestrutura/prod/ecs/build_push_stg_image.sh \

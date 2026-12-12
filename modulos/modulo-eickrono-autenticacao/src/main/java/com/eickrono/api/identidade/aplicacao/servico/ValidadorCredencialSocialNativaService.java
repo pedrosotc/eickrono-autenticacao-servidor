@@ -1,97 +1,85 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
+import com.eickrono.api.identidade.aplicacao.excecao.CredencialSocialProvedorException;
+import com.eickrono.api.identidade.aplicacao.excecao.CredencialSocialNativaException;
+import com.eickrono.api.identidade.aplicacao.excecao.CredencialSocialNativaException.Tipo;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoCredenciaisSociaisNativas;
 import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialDeclarada;
 import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialValidada;
-import com.eickrono.api.identidade.infraestrutura.configuracao.CredenciaisSociaisNativasProperties;
-import java.net.URI;
+import com.eickrono.api.identidade.aplicacao.modelo.TokenAppleDecodificado;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ValidarCredencialSocialNativaPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CredencialSocialNativaPortaSaida;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtException;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
-@Service
-public class ValidadorCredencialSocialNativaService {
+public class ValidadorCredencialSocialNativaService implements ValidarCredencialSocialNativaPortaEntrada {
 
-    private static final ParameterizedTypeReference<Map<String, Object>> MAPA_RESPOSTA =
-            new ParameterizedTypeReference<>() {
-            };
+    private final CredencialSocialNativaPortaSaida provedorSocial;
+    private final ConfiguracaoCredenciaisSociaisNativas properties;
 
-    private final RestTemplate restTemplate;
-    private final CredenciaisSociaisNativasProperties properties;
-
-    public ValidadorCredencialSocialNativaService(final RestTemplateBuilder restTemplateBuilder,
-                                                  final CredenciaisSociaisNativasProperties properties) {
+    public ValidadorCredencialSocialNativaService(final CredencialSocialNativaPortaSaida provedorSocial,
+                                                  final ConfiguracaoCredenciaisSociaisNativas properties) {
+        this.provedorSocial = Objects.requireNonNull(provedorSocial, "provedorSocial é obrigatório");
         this.properties = Objects.requireNonNull(properties, "properties é obrigatório");
-        this.restTemplate = restTemplateBuilder
-                .setConnectTimeout(this.properties.getTimeout())
-                .setReadTimeout(this.properties.getTimeout())
-                .build();
     }
 
+    @Override
     public CredencialSocialValidada validar(final String provedor,
                                             final String tokenExterno,
                                             final CredencialSocialDeclarada declarada) {
+        return validar(provedor, tokenExterno, declarada, null);
+    }
+
+    @Override
+    public CredencialSocialValidada validar(final String provedor,
+                                            final String tokenExterno,
+                                            final CredencialSocialDeclarada declarada,
+                                            final String nonceEsperado) {
         String provedorNormalizado = normalizarProvedor(provedor);
-        if (!StringUtils.hasText(tokenExterno)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial social ausente.");
+        if (!temTexto(tokenExterno)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial social ausente.");
         }
         return switch (provedorNormalizado) {
             case "google" -> validarGoogle(tokenExterno, declarada);
-            case "apple" -> validarApple(tokenExterno, declarada);
-            default -> throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Provedor social não suportado para autenticação nativa."
-            );
+            case "apple" -> validarApple(tokenExterno, declarada, nonceEsperado);
+            default -> throw falha(Tipo.SOLICITACAO_INVALIDA,
+                    "Provedor social não suportado para autenticação nativa.");
         };
     }
 
     private CredencialSocialValidada validarGoogle(final String accessToken,
                                                    final CredencialSocialDeclarada declarada) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(accessToken);
-        ResponseEntity<Map<String, Object>> response;
+        Map<String, Object> corpo;
         try {
-            response = restTemplate.exchange(
-                    URI.create(properties.getGoogle().getUserInfoUrl()),
-                    HttpMethod.GET,
-                    new HttpEntity<>(headers),
-                    MAPA_RESPOSTA
-            );
-        } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Google inválida.", exception);
+            corpo = provedorSocial.buscarPerfilGoogle(accessToken).orElse(null);
+        } catch (CredencialSocialProvedorException exception) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Google inválida.", exception.getCause());
         }
-        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Google inválida.");
+        if (corpo == null) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Google inválida.");
         }
-        Map<String, Object> corpo = response.getBody();
         String identificadorExterno = texto(corpo.get("sub"));
-        if (!StringUtils.hasText(identificadorExterno)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Google sem identificador.");
+        if (!temTexto(identificadorExterno)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Google sem identificador.");
         }
-        String email = texto(corpo.get("email"));
+        Object emailInformado = corpo.get("email");
+        if (emailInformado != null && !(emailInformado instanceof String)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Google com e-mail inválido.");
+        }
+        String email = texto(emailInformado);
         Object emailVerificado = corpo.get("email_verified");
-        if (StringUtils.hasText(email) && Boolean.FALSE.equals(emailVerificado)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail Google não verificado.");
+        if (emailVerificado != null && !(emailVerificado instanceof Boolean)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Google com estado de e-mail inválido.");
+        }
+        if (temTexto(email) && !Boolean.TRUE.equals(emailVerificado)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "E-mail Google não verificado.");
         }
         return new CredencialSocialValidada(
                 "google",
                 identificadorExterno,
-                primeiroTexto(email, declarada == null ? null : declarada.email()),
+                email,
                 primeiroTexto(
                         declarada == null ? null : declarada.nomeUsuarioExterno(),
                         texto(corpo.get("preferred_username"))
@@ -102,70 +90,89 @@ public class ValidadorCredencialSocialNativaService {
     }
 
     private CredencialSocialValidada validarApple(final String identityToken,
-                                                  final CredencialSocialDeclarada declarada) {
-        Jwt jwt;
+                                                  final CredencialSocialDeclarada declarada,
+                                                  final String nonceEsperado) {
+        TokenAppleDecodificado token;
         try {
-            jwt = NimbusJwtDecoder.withJwkSetUri(properties.getApple().getJwkSetUri())
-                    .build()
-                    .decode(identityToken);
-        } catch (JwtException exception) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Apple inválida.", exception);
+            token = provedorSocial.decodificarTokenApple(identityToken);
+        } catch (CredencialSocialProvedorException exception) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Apple inválida.", exception.getCause());
         }
-        validarIssuerApple(jwt);
-        validarAudienceApple(jwt);
-        if (!StringUtils.hasText(jwt.getSubject())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Apple sem identificador.");
+        validarIssuerApple(token);
+        validarAudienceApple(token);
+        if (!temTexto(token.subject())) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Apple sem identificador.");
+        }
+        Object nonceRecebido = token.nonce();
+        if (!temTexto(nonceEsperado)
+                || !(nonceRecebido instanceof String nonce)
+                || !nonceEsperado.equals(nonce)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Apple com nonce inválido.");
+        }
+        Object emailInformado = token.email();
+        if (emailInformado != null && !(emailInformado instanceof String)) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Apple com e-mail inválido.");
         }
         return new CredencialSocialValidada(
                 "apple",
-                jwt.getSubject(),
-                primeiroTexto(jwt.getClaimAsString("email"), declarada == null ? null : declarada.email()),
+                token.subject(),
+                texto(emailInformado),
                 declarada == null ? null : declarada.nomeUsuarioExterno(),
                 declarada == null ? null : declarada.nomeCompleto(),
                 declarada == null ? null : declarada.urlAvatarExterno()
         );
     }
 
-    private void validarIssuerApple(final Jwt jwt) {
+    private void validarIssuerApple(final TokenAppleDecodificado token) {
         String issuerEsperado = properties.getApple().getIssuer();
-        String issuerRecebido = jwt.getIssuer() == null ? null : jwt.getIssuer().toString();
-        if (!Objects.equals(issuerEsperado, issuerRecebido)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Apple com emissor inválido.");
+        if (!Objects.equals(issuerEsperado, token.issuer())) {
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Apple com emissor inválido.");
         }
     }
 
-    private void validarAudienceApple(final Jwt jwt) {
+    private void validarAudienceApple(final TokenAppleDecodificado token) {
         List<String> audienciasPermitidas = properties.getApple().getAudiences();
         if (audienciasPermitidas == null || audienciasPermitidas.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Audiência Apple não configurada para validação social."
-            );
+            throw falha(Tipo.FALHA_INTERNA, "Audiência Apple não configurada para validação social.");
         }
-        boolean audienciaValida = jwt.getAudience().stream()
+        boolean audienciaValida = token.audiences().stream()
                 .anyMatch(audienciasPermitidas::contains);
         if (!audienciaValida) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credencial Apple com audiência inválida.");
+            throw falha(Tipo.CREDENCIAL_INVALIDA, "Credencial Apple com audiência inválida.");
         }
     }
 
     private static String normalizarProvedor(final String provedor) {
-        if (!StringUtils.hasText(provedor)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provedor social é obrigatório.");
+        if (!temTexto(provedor)) {
+            throw falha(Tipo.SOLICITACAO_INVALIDA, "Provedor social é obrigatório.");
         }
         return provedor.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String texto(final Object valor) {
-        return valor == null || !StringUtils.hasText(valor.toString()) ? null : valor.toString().trim();
+        return valor instanceof String texto && temTexto(texto) ? texto.trim() : null;
     }
 
     private static String primeiroTexto(final String... valores) {
         for (String valor : valores) {
-            if (StringUtils.hasText(valor)) {
+            if (temTexto(valor)) {
                 return valor.trim();
             }
         }
         return null;
+    }
+
+    private static boolean temTexto(final String valor) {
+        return valor != null && !valor.isBlank();
+    }
+
+    private static CredencialSocialNativaException falha(final Tipo tipo, final String mensagem) {
+        return new CredencialSocialNativaException(tipo, mensagem);
+    }
+
+    private static CredencialSocialNativaException falha(final Tipo tipo,
+                                                          final String mensagem,
+                                                          final Throwable causa) {
+        return new CredencialSocialNativaException(tipo, mensagem, causa);
     }
 }

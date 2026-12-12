@@ -11,21 +11,75 @@ import org.junit.jupiter.api.Test;
 class IdentificadorPublicoClienteNuloPendenteTest {
 
     @Test
-    @DisplayName("backfill historico com vinculo multiapp nulo deve ter migracao corretiva posterior")
-    void backfillHistoricoComVinculoMultiappNuloDeveTerMigracaoCorretivaPosterior()
+    @DisplayName("baseline pulado deve ter reparo incremental sem sobrescrever parametros")
+    void baselinePuladoDeveTerReparoIncrementalSemSobrescreverParametros()
             throws IOException {
-        String migration = lerArquivo("src/main/resources/db/migration/"
-                + "V19__backfill_usuarios_e_vinculos_multiapp.sql");
-        String corretiva = lerArquivo("src/main/resources/db/migration/"
-                + "V43__corrigir_identificador_publico_cliente_vinculos_multiapp.sql");
+        String reparo = lerArquivo("src/main/resources/db/migration-comum/"
+                + "V44__reconciliar_historicos_autenticacao.sql");
 
-        assertThat(migration)
-                .containsPattern("(?s)identificador_publico_cliente.*NULL");
+        assertThat(reparo)
+                .contains("CREATE TABLE IF NOT EXISTS autenticacao.pendencias_integracao_produto")
+                .contains("CREATE TABLE IF NOT EXISTS autenticacao.parametros_scheduler_integracao_produto")
+                .contains("CREATE TABLE IF NOT EXISTS autenticacao.controles_integracao_produto")
+                .contains("ON CONFLICT (id) DO NOTHING")
+                .doesNotContain("ON CONFLICT (id) DO UPDATE");
+    }
+
+    @Test
+    @DisplayName("vinculo multiapp nulo deve ter migracao corretiva no schema legado configurado")
+    void vinculoMultiappNuloDeveTerMigracaoCorretivaNoSchemaLegadoConfigurado()
+            throws IOException {
+        String corretiva = lerArquivo("src/main/resources/db/migration-autenticacao/"
+                + "V13__corrigir_identificador_publico_cliente_vinculos_multiapp.sql");
+
         assertThat(corretiva)
                 .contains("UPDATE autenticacao.usuarios_clientes_ecossistema vinculo")
+                .contains("JOIN ${schemaLegado}.cadastros_conta cadastro_legacy")
                 .contains("cadastro_legacy.usuario")
                 .contains("vinculo.identificador_publico_cliente IS NULL")
                 .contains("BTRIM(vinculo.identificador_publico_cliente) = ''");
+    }
+
+    @Test
+    @DisplayName("trilha compacta nao deve reativar scheduler configurado")
+    void trilhaCompactaNaoDeveReativarSchedulerConfigurado() throws IOException {
+        String migracao = lerArquivo("src/main/resources/db/migration-autenticacao/"
+                + "V1__criar_fila_pendencias_integracao_produto.sql");
+
+        assertThat(migracao)
+                .contains("ON CONFLICT (id) DO NOTHING")
+                .doesNotContain("ON CONFLICT (id) DO UPDATE");
+    }
+
+    @Test
+    @DisplayName("entidades legadas devem receber vinculos e protocolos no schema configurado")
+    void entidadesLegadasDevemUsarSchemaConfigurado() throws IOException {
+        String vinculos = lerArquivo("src/main/resources/db/migration-autenticacao/"
+                + "V5__criar_tabela_vinculos_organizacionais.sql");
+        String protocolos = lerArquivo("src/main/resources/db/migration-autenticacao/"
+                + "V6__adicionar_protocolo_suporte_a_fluxos_publicos.sql");
+
+        assertThat(vinculos)
+                .contains("${schemaLegado}.vinculos_organizacionais")
+                .doesNotContain("autenticacao.vinculos_organizacionais");
+        assertThat(protocolos)
+                .contains("${schemaLegado}.cadastros_conta")
+                .contains("MD5(cadastro_id::TEXT)")
+                .contains("${schemaLegado}.recuperacoes_senha")
+                .contains("MD5(fluxo_id::TEXT)")
+                .doesNotContain("ALTER TABLE autenticacao.cadastros_conta")
+                .doesNotContain("ALTER TABLE autenticacao.recuperacoes_senha");
+    }
+
+    @Test
+    @DisplayName("avatar social deve ter id distinto por vinculo de cliente")
+    void avatarSocialDeveTerIdDistintoPorVinculoDeCliente() throws IOException {
+        String migracao = lerArquivo("src/main/resources/db/migration-autenticacao/"
+                + "V8__criar_modelo_canonico_avatar_usuario.sql");
+
+        assertThat(migracao)
+                .contains("usuario_cliente.id::TEXT || ':' || forma.id::TEXT")
+                .doesNotContain("'identidade.avatar_usuario:social:' || forma.id::TEXT");
     }
 
     @Test
@@ -62,7 +116,7 @@ class IdentificadorPublicoClienteNuloPendenteTest {
     }
 
     private static String lerAvatarSocialProjetoJdbc() throws IOException {
-        return lerArquivo("src/main/java/com/eickrono/api/identidade/aplicacao/servico/"
+        return lerArquivo("src/main/java/com/eickrono/api/identidade/adaptador/saida/persistencia/"
                 + "AvatarSocialProjetoJdbc.java");
     }
 

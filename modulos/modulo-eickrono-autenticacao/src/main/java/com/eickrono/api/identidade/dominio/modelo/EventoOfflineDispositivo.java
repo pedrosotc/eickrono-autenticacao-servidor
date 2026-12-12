@@ -1,14 +1,5 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,38 +8,21 @@ import java.util.UUID;
 /**
  * Evento offline reportado pelo aplicativo ao backend.
  */
-@Entity
-@Table(name = "eventos_offline_dispositivo")
 public class EventoOfflineDispositivo {
 
-    @Id
-    @Column(nullable = false, updatable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "dispositivo_id", nullable = false)
     private DispositivoIdentidade dispositivo;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "token_id")
     private TokenDispositivo token;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "tipo_evento", nullable = false)
     private TipoEventoOfflineDispositivo tipoEvento;
 
-    @Column(columnDefinition = "TEXT")
     private String detalhes;
 
-    @Column(name = "ocorrido_em", nullable = false)
     private OffsetDateTime ocorridoEm;
 
-    @Column(name = "registrado_em", nullable = false)
     private OffsetDateTime registradoEm;
-
-    protected EventoOfflineDispositivo() {
-        // Construtor do JPA.
-    }
 
     public EventoOfflineDispositivo(UUID id,
                                     DispositivoIdentidade dispositivo,

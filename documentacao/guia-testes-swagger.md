@@ -1,19 +1,19 @@
 # Guia de rotas de testes para Swagger
 
-Este roteiro organiza a ordem sugerida de chamadas e fornece exemplos de payloads para validar os serviços expostos por `eickrono-autenticacao` e `eickrono-contas-servidor` via Swagger ou cURL.
+Este roteiro organiza a ordem sugerida de chamadas e fornece exemplos de payloads para validar os serviços expostos por `eickrono-autenticacao` e `eickrono-contas-servidor` via Swagger ou cURL. No dev, Keycloak e Autenticação usam HTTPS com a CA local; execute os comandos a partir da raiz do repositório e use `infraestrutura/dev/certificados/backchannel-ca.crt`. Swagger e OpenAPI ficam desabilitados em HML/STG e produção.
 
 ## Pré-requisitos rápidos
 - Ambiente `dev` ativo (`cd infraestrutura/dev && docker compose up --build -d`).
 - Containers saudáveis (`docker ps` confirmando `eickrono-keycloak-dev`, `eickrono-api-autenticacao-dev`, `eickrono-api-contas-dev`, `eickrono-postgres-dev`).
 - Possibilidade de ler os logs das APIs (para capturar códigos e tokens gerados).
-- Usuário de teste e cliente confidencial configurados no Keycloak conforme `documentacao/guia-gerar-jwt.md`.
+- Usuário de teste e cliente público `app-flutter-local` configurados no Keycloak conforme [guia-gerar-jwt.md](guia-gerar-jwt.md); clientes confidenciais são exclusivos de serviços backend.
 
 ## Tokens necessários
 
-### 1. Token com usuário (`password grant`)
-Use para fluxos que representam o app com um usuário autenticado (precisa de `ROLE_cliente` para acessar rotas protegidas). Siga esta sequência:
+### 1. Token com usuário
+O bloco `password grant` abaixo é um registro do fluxo legado, não uma instrução de execução. O login atual encaminha a senha ao Keycloak por ROPC; a migração para Authorization Code com PKCE está pendente em [TODO.md](TODO.md). Não execute o bloco, não use uma senha real em terminal e não copie o fluxo para clientes novos. Para testar interativamente, autentique-se pelo app e use o token retornado.
 
-1. Entre no Keycloak (`http://localhost:8080`) com o usuário administrador.
+1. Entre no Keycloak (`https://localhost:8443`) com o usuário administrador.
 2. Abra **Users > teste.dev** (ou o usuário que estiver usando):
    - Preencha os campos **First name**, **Last name** e **Email**.
    - Marque **Email verified**.
@@ -27,21 +27,20 @@ Use para fluxos que representam o app com um usuário autenticado (precisa de `R
         - Em **Realm roles**, crie (se necessário) a role `cliente`.
      4. Volte ao usuário e, em **Role mapping**, utilize **Client Roles** para selecionar `app-flutter-local` e adicionar as novas roles; também adicione a realm role `cliente`.
 3. No mesmo cliente (`Clients > app-flutter-local`), valide que os escopos citados acima estão associados como optional/default conforme o guia de JWT.
-4. Em um terminal local (com o ambiente `dev` rodando), execute:
+4. O exemplo histórico a seguir está preservado para explicar o fluxo antigo. Não o execute nem substitua o exemplo por uma senha real:
 ```bash
-curl -X POST http://localhost:8080/realms/eickrono/protocol/openid-connect/token \
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -X POST https://localhost:8443/realms/eickrono/protocol/openid-connect/token \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   -d 'client_id=app-flutter-local' \
-  -d "client_secret=${CLIENT_SECRET}" \
   -d 'grant_type=password' \
   -d 'username=teste.dev@exemplo.com' \
   -d 'password=SenhaForte123!' \
   -d 'scope=openid identidade:ler vinculos:ler vinculos:escrever contas:ler transacoes:ler'
 ```
-   > Ajuste `client_id`, `CLIENT_SECRET`, `username`, `password` ou a lista de escopos se você tiver usado valores diferentes.
-5. Copie o campo `access_token` do JSON retornado (é o JWT que será colado no Swagger em **Authorize** → `Bearer <access_token>`).
+   > O cliente móvel é público e não usa `client_secret`. Este comando não é um procedimento de teste recomendado.
+5. Para um teste ativo, autentique-se pelo app e use o access token da resposta de login no Swagger (**Authorize** → `Bearer <access_token>`). Não use o JSON hipotético do bloco legado.
 
-> **Observação:** estas ações manuais existem apenas para o ambiente de testes. Em produção, o app móvel ou web redireciona o usuário para o Keycloak, que emite o token automaticamente após o login. O cadastro de usuários, associação de roles e configuração de clientes acontecem via pipelines/automatizações administrativas; aqui reproduzimos os passos na mão para acelerar QA local antes de haver uma interface própria.
+> **Observação:** o fluxo implementado ainda usa ROPC e não deve ser considerado pronto para produção. O destino arquitetural é Authorization Code com PKCE, com o Keycloak como emissor OIDC; cadastro, associação de roles e configuração de clientes devem ocorrer por automações administrativas.
 
 #### O que cada escopo/role representa
 
@@ -74,13 +73,17 @@ Para o código atual, a análise rende exatamente os itens abaixo:
 - Realm role `cliente` → transformada em `ROLE_cliente` para liberar rotas protegidas por `DeviceTokenFilter` e `@PreAuthorize`.
 
 ### 2. Token de serviço (`client_credentials`)
-Use quando quiser exercitar chamadas sem usuário humano (não recebe `ROLE_cliente`, apenas escopos):
+Use apenas um cliente confidencial de backend, com service account e escopos
+concedidos para a API. Não use `app-flutter-local` nem coloque esse segredo no
+aplicativo móvel:
 
 ```bash
-curl -X POST http://localhost:8080/realms/eickrono/protocol/openid-connect/token \
+SERVICE_CLIENT_ID='<cliente_confidencial_do_backend>'
+SERVICE_CLIENT_SECRET='<segredo_do_backend>'
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -X POST https://localhost:8443/realms/eickrono/protocol/openid-connect/token \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'client_id=app-flutter-local' \
-  -d "client_secret=${CLIENT_SECRET}" \
+  -d "client_id=${SERVICE_CLIENT_ID}" \
+  -d "client_secret=${SERVICE_CLIENT_SECRET}" \
   -d 'grant_type=client_credentials' \
   -d 'scope=openid identidade:ler vinculos:ler vinculos:escrever contas:ler transacoes:ler'
 ```
@@ -112,12 +115,12 @@ PY
 > Diretriz atual do app móvel: o `X-Device-Token` canônico é emitido em `POST /api/publica/sessoes`. As rotas explícitas de `registro` abaixo permanecem para testes manuais, cenários excepcionais e compatibilidade transitória, não como fluxo principal do app.
 
 ### 1. Utilidades iniciais
-- **GET** `http://127.0.0.1:8081/.well-known/chaves-publicas`
+- **GET** `https://127.0.0.1:8081/.well-known/chaves-publicas`
   - Autenticação: não requer.
   - Verifica se a API pública de autenticação está respondendo e expõe as chaves do Keycloak.
 
 ### 2. Registro e confirmação manual de dispositivo (fluxo excepcional/legado)
-1. **POST** `http://127.0.0.1:8081/api/conta/dispositivos/registro`
+1. **POST** `https://127.0.0.1:8081/api/conta/dispositivos/registro`
    - Autenticação: não requer.
    - Payload (JSON):
      ```json
@@ -137,7 +140,7 @@ PY
      `docker logs -f eickrono-api-autenticacao-dev | grep "Enviando código"`
      (o e-mail é enviado por `CanalEnvioCodigoEmailLog`; SMS passa por `CanalEnvioCodigoSms` e pelo `FornecedorEnvioSms` configurado, que em dev usa `FornecedorEnvioSmsLog`).
 
-2. **POST** `http://127.0.0.1:8081/api/conta/dispositivos/registro/{registroId}/confirmacao`
+2. **POST** `https://127.0.0.1:8081/api/conta/dispositivos/registro/{registroId}/confirmacao`
    - Cabeçalhos:
      - `Authorization: Bearer <token_password>`
    - Payload:
@@ -156,7 +159,7 @@ PY
    - Esperado: `200 OK` com `tokenDispositivo`, `tokenExpiraEm`, `registroId`, `emitidoEm`.
    - Guarde `tokenDispositivo`; ele vai no cabeçalho `X-Device-Token` das demais rotas que exigem `ROLE_cliente`.
 
-3. (Opcional) **POST** `http://127.0.0.1:8081/api/conta/dispositivos/registro/{registroId}/reenviar`
+3. (Opcional) **POST** `https://127.0.0.1:8081/api/conta/dispositivos/registro/{registroId}/reenviar`
    - Autenticação: não requer.
    - Payload opcional:
      ```json
@@ -168,7 +171,7 @@ PY
    - `reenviarSms` só terá efeito quando o registro tiver sido criado com o canal SMS ativo.
    - Esperado: `202 Accepted` e novos códigos nos logs.
 
-4. **GET** `http://127.0.0.1:8081/api/conta/dispositivos/offline/politica`
+4. **GET** `https://127.0.0.1:8081/api/conta/dispositivos/offline/politica`
    - Cabeçalhos:
      - `Authorization: Bearer <token_password>`
      - `X-Device-Token: <tokenDispositivo>`
@@ -186,7 +189,7 @@ PY
      }
      ```
 
-5. **POST** `http://127.0.0.1:8081/api/conta/dispositivos/offline/eventos`
+5. **POST** `https://127.0.0.1:8081/api/conta/dispositivos/offline/eventos`
    - Cabeçalhos:
      - `Authorization: Bearer <token_password>`
      - `X-Device-Token: <tokenDispositivo>`
@@ -216,14 +219,14 @@ PY
 > escopos protegidos como `identidade:ler`, `vinculos:ler`,
 > `vinculos:escrever` e `contas:ler`).
 
-1. **GET** `http://127.0.0.1:8081/api/conta/vinculos-organizacionais`
-   - Esperado: `200 OK` com `PerfilDto` (nome, email, perfis, papeis).
+1. **GET** `https://127.0.0.1:8081/api/conta/vinculos-organizacionais`
+   - Esperado: `200 OK` com `VinculosOrganizacionaisDto`, contendo `vinculos` como lista de `VinculoOrganizacionalDto` (organização, nome, convite, e-mail convidado, exigência de conta separada e data do vínculo). A lista pode estar vazia na primeira consulta.
 
-2. **GET** `http://127.0.0.1:8081/api/conta/redes-sociais`
+2. **GET** `https://127.0.0.1:8081/api/conta/redes-sociais`
    - Escopos: `vinculos:ler` ou role `cliente`.
    - Esperado: lista de vínculos; vazia na primeira execução.
 
-3. **POST** `http://127.0.0.1:8081/api/conta/redes-sociais/google`
+3. **POST** `https://127.0.0.1:8081/api/conta/redes-sociais/google`
    - Requer escopo `vinculos:escrever`.
    - Payload:
      ```json
@@ -234,7 +237,7 @@ PY
      ```
    - Esperado: `200 OK` com `VinculoSocialDto` recém-criado.
 
-4. **PUT** `http://127.0.0.1:8081/api/conta/avatar-preferido/upload`
+4. **PUT** `https://127.0.0.1:8081/api/conta/avatar-preferido/upload`
    - Requer escopo `vinculos:escrever`.
    - Payload:
      ```json
@@ -248,7 +251,7 @@ PY
      ```
    - Esperado: `200 OK` com vínculos sociais atualizados e `avatarPreferidoUrl` preenchido.
 
-5. **POST** `http://127.0.0.1:8081/api/conta/dispositivos/revogar`
+5. **POST** `https://127.0.0.1:8081/api/conta/dispositivos/revogar`
    - Cabeçalhos extras: `X-Device-Token: <tokenDispositivo>` (o mesmo a ser revogado).
    - Payload opcional:
      ```json
@@ -277,15 +280,15 @@ VALUES (currval('contas.contas_id_seq'), 'CREDITO', 1500.00, now() - interval '2
 ### 5. Chamadas da API Contas
 > Para rotas que exigem `ROLE_cliente`, reutilize o `X-Device-Token` obtido na etapa 2.
 
-1. **GET** `http://localhost:8082/contas`
+1. **GET** `http://localhost:18082/contas`
    - Autenticação: `Bearer <token_password>` ou token de serviço com `contas:ler`.
    - Retorna lista de `ContaResumoDto` vinculadas ao `sub`.
 
-2. **GET** `http://localhost:8082/contas/{id}`
+2. **GET** `http://localhost:18082/contas/{id}`
    - Escopos: `contas:ler` **e** `ROLE_cliente`.
    - Retorna `ContaResumoDto` quando a conta pertence ao `sub`; senão, `404`.
 
-3. **GET** `http://localhost:8082/transacoes?contaId={id}`
+3. **GET** `http://localhost:18082/transacoes?contaId={id}`
    - Escopos: `transacoes:ler` **e** `ROLE_cliente`.
    - Esperado: lista ordenada por `efetivadaEm` (DTO com `tipo`, `valor`, `descricao`).
 

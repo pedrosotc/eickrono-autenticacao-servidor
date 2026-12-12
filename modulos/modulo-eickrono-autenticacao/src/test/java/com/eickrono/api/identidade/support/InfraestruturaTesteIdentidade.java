@@ -77,6 +77,7 @@ public final class InfraestruturaTesteIdentidade {
                 propriedades.add("spring.jpa.properties.hibernate.default_schema=" + postgresSchemaTemporario);
                 propriedades.add("spring.flyway.default-schema=" + postgresSchemaTemporario);
                 propriedades.add("spring.flyway.schemas=" + postgresSchemaTemporario);
+                propriedades.add("spring.flyway.placeholders.schemaLegado=" + postgresSchemaTemporario);
             }
             TestPropertyValues.of(propriedades).applyTo(context.getEnvironment());
             context.addApplicationListener(new EncerramentoInfraestruturaListener());

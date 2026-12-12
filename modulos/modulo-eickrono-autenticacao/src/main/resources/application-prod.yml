@@ -3,11 +3,18 @@ spring:
     activate:
       on-profile: prod
   datasource:
-    url: jdbc:postgresql://rds-identidade.eickrono.internal:5432/eickrono_identidade
-    username: ${IDENTIDADE_DB_USUARIO}
-    password: ${IDENTIDADE_DB_SENHA}
+    url: jdbc:postgresql://rds-autenticacao.eickrono.internal:5432/eickrono_autenticacao
+    username: ${AUTENTICACAO_POSTGRES_USER}
+    password: ${AUTENTICACAO_POSTGRES_PASSWORD}
+  jpa:
+    properties:
+      hibernate:
+        default_schema: ${AUTENTICACAO_SCHEMA_LEGADO:identidade}
   flyway:
-    schemas: identidade
+    schemas: autenticacao
+    locations: classpath:db/migration-autenticacao,classpath:db/migration-comum
+    placeholders:
+      schemaLegado: ${AUTENTICACAO_SCHEMA_LEGADO:identidade}
   security:
     oauth2:
       resourceserver:
@@ -47,7 +54,7 @@ management:
 documentacao:
   swagger:
     usuario: swagger
-    senha: ${SWAGGER_STG_SENHA:trocar}
+    senha: ${DOCUMENTACAO_SWAGGER_AUTENTICACAO_SENHA:}
     ips-permitidos:
       - 10.0.0.1
 
@@ -74,10 +81,9 @@ identidade:
       keycloak:
         url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE}
         realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:admin-cli}
-        client-secret: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_SECRET:}
-        admin-username: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_USERNAME}
-        admin-password: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_PASSWORD}
+        admin-realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_REALM:eickrono}
+        client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:eickrono-autenticacao-admin}
+        client-secret: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_SECRET}
   sessao:
     interna:
       keycloak:

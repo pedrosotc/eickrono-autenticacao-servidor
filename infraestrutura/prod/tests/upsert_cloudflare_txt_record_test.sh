@@ -37,42 +37,72 @@ set -euo pipefail
 args="$*"
 mode="${FAKE_CF_MODE:-create}"
 log_file="${FAKE_CF_LOG_FILE:-}"
+output_file=""
+write_out=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o|--output)
+      output_file="${2:-}"
+      shift 2
+      ;;
+    -w|--write-out)
+      write_out="${2:-}"
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+emit_response() {
+  local response="$1"
+  if [ -n "$output_file" ]; then
+    printf '%s' "$response" >"$output_file"
+  else
+    printf '%s\n' "$response"
+  fi
+  if [ -n "$write_out" ]; then
+    printf 'HTTP_STATUS=200\n'
+  fi
+}
 
 if [ -n "$log_file" ]; then
   printf '%s\n' "$args" >>"$log_file"
 fi
 
 if [[ "$args" == *"zones?name="* ]]; then
-  echo '{"result":[{"id":"zone-123"}],"success":true}'
+  emit_response '{"result":[{"id":"zone-123"}],"success":true}'
   exit 0
 fi
 
 if [[ "$args" == *"dns_records?type=TXT"* ]]; then
   case "$mode" in
     update)
-      echo '{"result":[{"id":"record-999"}],"success":true}'
+      emit_response '{"result":[{"id":"record-999"}],"success":true}'
       ;;
     create)
-      echo '{"result":[],"success":true}'
+      emit_response '{"result":[],"success":true}'
       ;;
     nozone)
-      echo '{"result":[],"success":true}'
+      emit_response '{"result":[],"success":true}'
       ;;
   esac
   exit 0
 fi
 
 if [[ "$args" == *"dns_records/record-999"* ]]; then
-  echo '{"result":{"id":"record-999"},"success":true}'
+  emit_response '{"result":{"id":"record-999"},"success":true}'
   exit 0
 fi
 
 if [[ "$args" == *"/dns_records" ]]; then
-  echo '{"result":{"id":"record-new"},"success":true}'
+  emit_response '{"result":{"id":"record-new"},"success":true}'
   exit 0
 fi
 
-echo '{"result":[],"success":true}'
+emit_response '{"result":[],"success":true}'
 EOF
   chmod +x "$fake_curl"
   printf '%s' "$fake_curl"
@@ -110,7 +140,7 @@ test_dry_run_prints_plan() {
   assert_contains "$output" "RECORD_NAME=_dmarc"
   assert_contains "$output" "ACTION=lookup-zone"
   assert_contains "$output" "ACTION=upsert-txt-record"
-  assert_contains "$output" "CONTENT_PREVIEW=v=DMARC1; p=none; rua=mailto:dmarc@eickrono.com"
+  assert_contains "$output" "CONTENT_LENGTH=47"
 }
 
 test_real_mode_creates_record_when_absent() {

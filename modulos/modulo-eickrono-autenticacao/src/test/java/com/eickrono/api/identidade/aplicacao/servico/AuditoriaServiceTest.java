@@ -3,7 +3,7 @@ package com.eickrono.api.identidade.aplicacao.servico;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
-import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AuditoriaEventoIdentidadeRepositorioPortaSaida;
 import java.lang.reflect.Proxy;
 import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
@@ -17,14 +17,14 @@ class AuditoriaServiceTest {
     private AuditoriaService auditoriaService;
     private AuditoriaEventoIdentidade ultimoEvento;
 
-    private AuditoriaEventoIdentidadeRepositorio auditoriaRepositorio() {
-        return (AuditoriaEventoIdentidadeRepositorio) Proxy.newProxyInstance(
-                AuditoriaEventoIdentidadeRepositorio.class.getClassLoader(),
-                new Class<?>[] {AuditoriaEventoIdentidadeRepositorio.class},
+    private AuditoriaEventoIdentidadeRepositorioPortaSaida auditoriaRepositorio() {
+        return (AuditoriaEventoIdentidadeRepositorioPortaSaida) Proxy.newProxyInstance(
+                AuditoriaEventoIdentidadeRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {AuditoriaEventoIdentidadeRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "save" -> {
+                    case "salvar" -> {
                         ultimoEvento = (AuditoriaEventoIdentidade) Objects.requireNonNull(args)[0];
-                        yield ultimoEvento;
+                        yield null;
                     }
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];

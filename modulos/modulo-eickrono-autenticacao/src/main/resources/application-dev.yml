@@ -4,8 +4,8 @@ spring:
       on-profile: dev
   datasource:
     url: jdbc:postgresql://localhost:5432/eickrono_autenticacao
-    username: eickrono
-    password: senhaSuperSeguraDev
+    username: ${AUTENTICACAO_POSTGRES_USER}
+    password: ${AUTENTICACAO_POSTGRES_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: update
@@ -14,12 +14,22 @@ spring:
         default_schema: autenticacao_dev
   flyway:
     schemas: autenticacao_dev
+    locations: classpath:db/migration-legado,classpath:db/migration-comum
+    placeholders:
+      schemaLegado: autenticacao_dev
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://127.0.0.1:8080/realms/eickrono
-          jwk-set-uri: http://127.0.0.1:8080/realms/eickrono/protocol/openid-connect/certs
+          issuer-uri: ${OIDC_ISSUER_URI:https://192.168.0.49:8443/realms/eickrono}
+          jwk-set-uri: ${OIDC_JWKS_URI:https://192.168.0.49:8443/realms/eickrono/protocol/openid-connect/certs}
+
+server:
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+    key-store: ${SERVER_SSL_KEY_STORE:file:../../infraestrutura/dev/certificados/eickrono-autenticacao.p12}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:${MTLS_KEYSTORE_SENHA}}
 
 seguranca:
   cors:
@@ -36,7 +46,7 @@ springdoc:
 documentacao:
   swagger:
     usuario: swagger
-    senha: swagger-dev
+    senha: ${DOCUMENTACAO_SWAGGER_AUTENTICACAO_SENHA:}
 
 logging:
   level:
@@ -56,13 +66,15 @@ identidade:
   cadastro:
     interna:
       keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:8080}
+        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:https://localhost:8443}
         realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
-        client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:admin-cli}
+        admin-realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_REALM:eickrono}
+        client-id: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID:eickrono-autenticacao-admin}
+        client-secret: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_SECRET:}
   sessao:
     interna:
       keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:8080}
+        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:https://localhost:8443}
         realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
         client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-local}
         scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}
@@ -76,7 +88,7 @@ identidade:
         audiences: ${IDENTIDADE_SOCIAL_CREDENCIAIS_APPLE_AUDIENCES:com.eickrono.thimisu}
   dispositivo:
     token:
-      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET:dev-device-token-secret}
+      segredo-hmac: ${IDENTIDADE_DEVICE_TOKEN_SECRET}
       validade-horas: ${IDENTIDADE_DEVICE_TOKEN_VALIDADE_HORAS:720}
     codigo:
-      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET:dev-codigo-secret}
+      segredo-hmac: ${IDENTIDADE_CODIGO_TOKEN_SECRET}

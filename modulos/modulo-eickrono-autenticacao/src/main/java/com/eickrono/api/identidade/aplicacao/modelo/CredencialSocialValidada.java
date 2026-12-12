@@ -1,7 +1,6 @@
 package com.eickrono.api.identidade.aplicacao.modelo;
 
 import java.util.Locale;
-import org.springframework.util.StringUtils;
 
 public record CredencialSocialValidada(
         String provedor,
@@ -22,10 +21,11 @@ public record CredencialSocialValidada(
     }
 
     private static String normalizarObrigatorio(final String valor, final String nomeCampo) {
-        if (!StringUtils.hasText(valor)) {
+        String normalizado = valor == null ? "" : valor.trim();
+        if (normalizado.isEmpty()) {
             throw new IllegalArgumentException(nomeCampo + " é obrigatório");
         }
-        return valor.trim();
+        return normalizado;
     }
 
     private static String normalizarEmail(final String valor) {
@@ -34,6 +34,10 @@ public record CredencialSocialValidada(
     }
 
     private static String normalizarOpcional(final String valor) {
-        return StringUtils.hasText(valor) ? valor.trim() : null;
+        if (valor == null) {
+            return null;
+        }
+        String normalizado = valor.trim();
+        return normalizado.isEmpty() ? null : normalizado;
     }
 }

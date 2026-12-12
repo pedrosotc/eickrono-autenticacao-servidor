@@ -3,11 +3,14 @@ package com.eickrono.api.identidade.aplicacao.servico;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.AplicacaoApiIdentidade;
-import com.eickrono.api.identidade.aplicacao.modelo.PendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.infraestrutura.inicializacao.AplicacaoApiIdentidade;
+import com.eickrono.api.identidade.adaptador.entrada.agendador.CadastroContaPendenteScheduler;
+import com.eickrono.api.identidade.adaptador.entrada.agendador.RegistroDispositivoScheduler;
+import com.eickrono.api.identidade.adaptador.entrada.agendador.IntegracaoProdutoPendenteScheduler;
+import com.eickrono.api.identidade.dominio.modelo.PendenciaIntegracaoProduto;
 import com.eickrono.api.identidade.aplicacao.modelo.ResultadoEntregaIntegracaoProduto;
 import com.eickrono.api.identidade.dominio.repositorio.PendenciaIntegracaoProdutoRepositorio;
-import com.eickrono.api.identidade.infraestrutura.integracao.ClienteTokenBackchannelPerfilKeycloak;
+import com.eickrono.api.identidade.adaptador.saida.integracao.ClienteTokenBackchannelPerfilKeycloak;
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
 import java.io.IOException;
 import java.time.OffsetDateTime;

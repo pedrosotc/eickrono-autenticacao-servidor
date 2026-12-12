@@ -94,32 +94,32 @@ print_row() {
   local db_name="$4"
   local username="$5"
   local password_secret="$6"
-  printf '%-18s %-50s %-6s %-28s %-18s %s\n' \
-    "$service" "$host" "$port" "$db_name" "$username" "$password_secret"
+  printf '%-18s %-50s %-6s %-28s %-16s %s\n' \
+    "$service" "$host" "$port" "$db_name" "${username:+sim}" "${password_secret:+sim}"
 }
 
 render_service "auth" "${account_id}.dkr.ecr.${region}.amazonaws.com/eickrono-autenticacao-servidor:summary-auth" "${tmpdir}/auth.json"
 render_service "identidade" "${account_id}.dkr.ecr.${region}.amazonaws.com/eickrono-identidade-servidor:summary-identidade" "${tmpdir}/identidade.json"
 render_service "thimisu-backend" "${account_id}.dkr.ecr.${region}.amazonaws.com/eickrono-thimisu-backend:summary-thimisu" "${tmpdir}/thimisu.json"
 
-printf '%-18s %-50s %-6s %-28s %-18s %s\n' \
-  "SERVICE" "DB_HOST" "PORT" "DB_NAME" "USERNAME" "PASSWORD_SECRET_ARN"
+printf '%-18s %-50s %-6s %-28s %-16s %s\n' \
+  "SERVICE" "DB_HOST" "PORT" "DB_NAME" "USERNAME_PRESENT" "PASSWORD_SECRET_PRESENT"
 
 auth_host="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "KC_DB_URL_HOST") | .value' "${tmpdir}/auth.json")"
 auth_db_name="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "KC_DB_URL_DATABASE") | .value' "${tmpdir}/auth.json")"
-auth_username="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "KC_DB_USERNAME") | .value' "${tmpdir}/auth.json")"
-auth_password_secret="$(jq -r '.containerDefinitions[0].secrets[] | select(.name == "KC_DB_PASSWORD") | .valueFrom' "${tmpdir}/auth.json")"
+auth_username="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "KC_DB_USERNAME") | .value // empty' "${tmpdir}/auth.json")"
+auth_password_secret="$(jq -r '.containerDefinitions[0].secrets[] | select(.name == "KC_DB_PASSWORD") | .valueFrom // empty' "${tmpdir}/auth.json")"
 auth_port="${STG_SHARED_DB_PORT:-5432}"
 print_row "auth" "$auth_host" "$auth_port" "$auth_db_name" "$auth_username" "$auth_password_secret"
 
 identidade_jdbc_url="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "SPRING_DATASOURCE_URL") | .value' "${tmpdir}/identidade.json")"
 IFS='|' read -r identidade_host identidade_port identidade_db_name <<<"$(parse_jdbc_url "$identidade_jdbc_url")"
-identidade_username="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "SPRING_DATASOURCE_USERNAME") | .value' "${tmpdir}/identidade.json")"
-identidade_password_secret="$(jq -r '.containerDefinitions[0].secrets[] | select(.name == "SPRING_DATASOURCE_PASSWORD") | .valueFrom' "${tmpdir}/identidade.json")"
+identidade_username="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "SPRING_DATASOURCE_USERNAME") | .value // empty' "${tmpdir}/identidade.json")"
+identidade_password_secret="$(jq -r '.containerDefinitions[0].secrets[] | select(.name == "SPRING_DATASOURCE_PASSWORD") | .valueFrom // empty' "${tmpdir}/identidade.json")"
 print_row "identidade" "$identidade_host" "$identidade_port" "$identidade_db_name" "$identidade_username" "$identidade_password_secret"
 
 thimisu_jdbc_url="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "SPRING_DATASOURCE_URL") | .value' "${tmpdir}/thimisu.json")"
 IFS='|' read -r thimisu_host thimisu_port thimisu_db_name <<<"$(parse_jdbc_url "$thimisu_jdbc_url")"
-thimisu_username="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "SPRING_DATASOURCE_USERNAME") | .value' "${tmpdir}/thimisu.json")"
-thimisu_password_secret="$(jq -r '.containerDefinitions[0].secrets[] | select(.name == "SPRING_DATASOURCE_PASSWORD") | .valueFrom' "${tmpdir}/thimisu.json")"
+thimisu_username="$(jq -r '.containerDefinitions[0].environment[] | select(.name == "SPRING_DATASOURCE_USERNAME") | .value // empty' "${tmpdir}/thimisu.json")"
+thimisu_password_secret="$(jq -r '.containerDefinitions[0].secrets[] | select(.name == "SPRING_DATASOURCE_PASSWORD") | .valueFrom // empty' "${tmpdir}/thimisu.json")"
 print_row "thimisu-backend" "$thimisu_host" "$thimisu_port" "$thimisu_db_name" "$thimisu_username" "$thimisu_password_secret"

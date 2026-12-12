@@ -26,13 +26,22 @@ Quando o operador toca em um botao social:
 
 - o app abre a autenticacao do provedor;
 - se o provedor for nativo no aparelho, o app coleta:
-  - `email`
-  - `nomeCompleto`
-  - `nomeUsuario`
-  - `identificadorExterno`
-  - `urlAvatarExterno`, quando existir;
+  - o token externo usado para validação no servidor;
+  - dados de perfil que podem ser usados localmente em cadastro pendente;
 - depois o app chama o endpoint publico de login social do
   `eickrono-autenticacao-servidor`.
+
+O app envia o token e, quando existirem, apenas os metadados de perfil. O
+servidor valida o token com o provedor e deriva dele o identificador e o e-mail;
+o contrato público não aceita `identificadorExterno` nem `email` declarados pelo
+app como dados de identidade.
+
+Nome, e-mail e identificador recebidos do SDK podem continuar no estado local
+temporário do app, mas somente o nome de usuário, nome de exibição e avatar
+podem ser enviados como metadados de perfil.
+
+No login Apple, o app usa o desafio público como nonce da solicitação nativa;
+o servidor compara esse nonce com a claim do token.
 
 ### 1.2 Decisao principal
 
@@ -371,6 +380,8 @@ ou avatar persistido.
 O app pode manter em memoria/estado local, quando disponiveis:
 
 - `redeSocial`
+- `tokenExterno`, mantido apenas em memória até concluir cadastro ou vínculo;
+- `nonceEsperado`, quando o provedor for Apple;
 - `email`
 - `nomeCompleto`
 - `nomeUsuario`
@@ -388,6 +399,7 @@ Esse estado deve:
 - ser apagado quando o operador tocar `Agora nao`;
 - ser apagado depois que o fluxo terminar com sucesso;
 - nao vazar para outra tentativa futura depois de cancelado.
+- token e nonce não devem ser persistidos nem registrados em logs.
 
 Esse estado nao deve:
 

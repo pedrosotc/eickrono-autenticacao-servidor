@@ -1,31 +1,27 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
-import com.eickrono.api.identidade.apresentacao.dto.PerfilDto;
+import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeAutenticada;
+import com.eickrono.api.identidade.aplicacao.resultado.PerfilIdentidadeResultado;
+import com.eickrono.api.identidade.aplicacao.porta.saida.PerfilIdentidadeRepositorioPortaSaida;
 import java.util.Optional;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Operações relacionadas ao perfil do usuário autenticado.
+ * Operações de compatibilidade sobre a projeção legada de perfil.
  */
-@Service
 public class PerfilService {
 
-    private final PerfilIdentidadeRepositorio perfilRepositorio;
+    private final PerfilIdentidadeRepositorioPortaSaida perfilRepositorio;
     private final ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
 
-    public PerfilService(PerfilIdentidadeRepositorio perfilRepositorio,
+    public PerfilService(PerfilIdentidadeRepositorioPortaSaida perfilRepositorio,
                          ProvisionamentoIdentidadeService provisionamentoIdentidadeService) {
         this.perfilRepositorio = perfilRepositorio;
         this.provisionamentoIdentidadeService = provisionamentoIdentidadeService;
     }
 
-    @Transactional(readOnly = true)
-    public Optional<PerfilDto> buscarPorSub(String sub) {
-        return perfilRepositorio.findBySub(sub)
-                .map(perfil -> new PerfilDto(
+    public Optional<PerfilIdentidadeResultado> buscarPorSub(String sub) {
+        return perfilRepositorio.buscarPorSub(sub)
+                .map(perfil -> new PerfilIdentidadeResultado(
                         perfil.getSub(),
                         perfil.getEmail(),
                         perfil.getNome(),
@@ -34,10 +30,9 @@ public class PerfilService {
                         perfil.getAtualizadoEm()));
     }
 
-    @Transactional
-    public PerfilDto buscarOuProvisionar(Jwt jwt) {
-        provisionamentoIdentidadeService.provisionarOuAtualizar(jwt);
-        return buscarPorSub(jwt.getSubject())
+    public PerfilIdentidadeResultado buscarOuProvisionar(final IdentidadeAutenticada identidade) {
+        provisionamentoIdentidadeService.provisionarOuAtualizar(identidade);
+        return buscarPorSub(identidade.sub())
                 .orElseThrow(() -> new IllegalStateException("Perfil não encontrado após provisionamento controlado"));
     }
 }

@@ -8,4 +8,7 @@ public record AvaliacaoSegurancaAplicativoRealizada(
         int scoreRisco,
         List<String> sinaisCalculados
 ) {
+    public AvaliacaoSegurancaAplicativoRealizada {
+        sinaisCalculados = List.copyOf(sinaisCalculados);
+    }
 }

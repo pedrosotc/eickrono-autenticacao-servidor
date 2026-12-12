@@ -3,11 +3,18 @@ spring:
     activate:
       on-profile: stg
   datasource:
-    url: jdbc:postgresql://banco-postgres:5432/eickrono_identidade_stg
-    username: eickrono_stg
-    password: senhaSuperSeguraStg
+    url: jdbc:postgresql://banco-postgres:5432/eickrono_autenticacao_stg
+    username: ${AUTENTICACAO_POSTGRES_USER}
+    password: ${AUTENTICACAO_POSTGRES_PASSWORD}
+  jpa:
+    properties:
+      hibernate:
+        default_schema: ${AUTENTICACAO_SCHEMA_LEGADO:public}
   flyway:
-    schemas: identidade_stg
+    schemas: autenticacao
+    locations: classpath:db/migration-autenticacao,classpath:db/migration-comum
+    placeholders:
+      schemaLegado: ${AUTENTICACAO_SCHEMA_LEGADO:public}
   security:
     oauth2:
       resourceserver:
@@ -19,9 +26,9 @@ seguranca:
   mtls:
     habilitado: true
     keystore-arquivo: classpath:certificados/stg-servidor.p12
-    keystore-senha: senhaCertificadoStg
+    keystore-senha: ${SEGURANCA_MTLS_KEYSTORE_SENHA}
     truststore-arquivo: classpath:certificados/stg-truststore.p12
-    truststore-senha: senhaTruststoreStg
+    truststore-senha: ${SEGURANCA_MTLS_TRUSTSTORE_SENHA}
   cors:
     origens-permitidas:
       - https://stg-app.eickrono.com.br
@@ -29,16 +36,16 @@ seguranca:
 documentacao:
   swagger:
     usuario: swagger
-    senha: Sw9@Qm2!Tx7#Lp4$Vz8Kr
+    senha: ${DOCUMENTACAO_SWAGGER_AUTENTICACAO_SENHA}
     ips-permitidos:
       - 10.0.0.10
       - 10.0.0.11
 
 springdoc:
   api-docs:
-    enabled: true
+    enabled: false
   swagger-ui:
-    enabled: true
+    enabled: false
 
 logging:
   level:
@@ -58,12 +65,12 @@ identidade:
   cadastro:
     interna:
       keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:18080}
+        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:https://localhost:18080}
         realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
   sessao:
     interna:
       keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:18080}
+        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:https://localhost:18080}
         realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
         client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-stg}
         scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}

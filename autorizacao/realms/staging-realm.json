@@ -269,6 +269,160 @@
         "display.on.consent.screen": "true",
         "consent.screen.text": "Permite leitura das contas"
       }
+    },
+    {
+      "name": "pagamentos:operar",
+      "description": "Autoriza o serviço Thimisu a operar a API de Pagamentos.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:entitlement:consultar",
+      "description": "Autoriza o backend THIMISU a consultar somente o estado mínimo de entitlement.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:entitlement:identificadores:emitir",
+      "description": "Autoriza o backend THIMISU a emitir identificadores opacos de conta para compras de lojas móveis.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:loja:compras:conferir",
+      "description": "Autoriza o backend THIMISU a conferir compras de loja e validar o vínculo da conta autenticada.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cofre:ler",
+      "description": "Autoriza um serviço interno a consultar segredos sob sua identidade técnica no Cofre.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cofre:escrever",
+      "description": "Autoriza um serviço interno a gravar segredos sob sua identidade técnica no Cofre.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cofre:excluir",
+      "description": "Autoriza um serviço interno a excluir segredos sob sua identidade técnica no Cofre.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "roles": {
@@ -614,7 +768,14 @@
         "address",
         "phone",
         "offline_access",
-        "microprofile-jwt"
+        "microprofile-jwt",
+        "pagamentos:operar",
+        "pagamentos:entitlement:consultar",
+        "pagamentos:entitlement:identificadores:emitir",
+        "pagamentos:loja:compras:conferir",
+        "cofre:ler",
+        "cofre:escrever",
+        "cofre:excluir"
       ],
       "defaultClientScopes": [
         "web-origins",
@@ -626,7 +787,7 @@
       "secret": "${KEYCLOAK_CLIENT_THIMISU_BACKEND_SECRET}"
     },
     {
-      "clientId": "autenticacao-servidor",
+      "clientId": "eickrono-autenticacao-interno",
       "name": "Autenticacao Servidor Interno",
       "description": "Cliente confidencial da API Identidade para backchannel com a API Thimisu",
       "enabled": true,
@@ -652,41 +813,14 @@
           }
         },
         {
-          "name": "sub",
+          "name": "aud-api-identidade-eickrono",
           "protocol": "openid-connect",
-          "protocolMapper": "oidc-sub-mapper",
+          "protocolMapper": "oidc-audience-mapper",
           "consentRequired": false,
           "config": {
-            "access.token.claim": "true",
-            "id.token.claim": "true"
-          }
-        },
-        {
-          "name": "email",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "consentRequired": false,
-          "config": {
-            "access.token.claim": "true",
-            "claim.name": "email",
-            "id.token.claim": "true",
-            "jsonType.label": "String",
-            "user.attribute": "email",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "preferred_username",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "consentRequired": false,
-          "config": {
-            "access.token.claim": "true",
-            "claim.name": "preferred_username",
-            "id.token.claim": "true",
-            "jsonType.label": "String",
-            "user.attribute": "username",
-            "userinfo.token.claim": "true"
+            "included.custom.audience": "api-identidade-eickrono",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
           }
         }
       ],
@@ -704,6 +838,36 @@
         "email"
       ],
       "secret": "${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_INTERNO_SECRET}"
+    },
+    {
+      "clientId": "eickrono-autenticacao-admin",
+      "name": "Administracao limitada da API de Autenticacao",
+      "description": "Cliente servidor-servidor exclusivo para operações administrativas limitadas ao realm Eickrono.",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_ADMIN_SECRET}"
     },
     {
       "clientId": "eickrono-keycloak",
@@ -811,6 +975,52 @@
         "email"
       ],
       "secret": "CHANGE_ME"
+    },
+    {
+      "clientId": "eickrono-pagamento-servidor",
+      "name": "Pagamentos - Identidade",
+      "description": "Cliente servidor-servidor exclusivo para resolver a referência canônica de uma pessoa na API Identidade.",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [
+        {
+          "name": "aud-api-identidade-eickrono",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "api-identidade-eickrono",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "optionalClientScopes": [],
+      "defaultClientScopes": [],
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_SERVIDOR_SECRET}"
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-eickrono-autenticacao-admin",
+      "enabled": true,
+      "serviceAccountClientId": "eickrono-autenticacao-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "query-users",
+          "view-users"
+        ]
+      }
     }
   ]
 }

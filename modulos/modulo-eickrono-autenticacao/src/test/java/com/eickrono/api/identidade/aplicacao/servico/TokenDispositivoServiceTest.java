@@ -3,6 +3,7 @@ package com.eickrono.api.identidade.aplicacao.servico;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.adaptador.saida.criptografia.HmacSha256JcaAdaptador;
 import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
@@ -11,7 +12,7 @@ import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.TokenDispositivoRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.TokenDispositivoRepositorioPortaSaida;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
@@ -34,12 +35,12 @@ class TokenDispositivoServiceTest {
     private RegistroDispositivo registroDispositivo;
     private DispositivoIdentidade dispositivoIdentidade;
     private List<TokenDispositivo> tokensPersistidos;
-    private TokenDispositivoRepositorio tokenRepositorio;
+    private TokenDispositivoRepositorioPortaSaida tokenRepositorio;
 
-    private TokenDispositivoRepositorio criarRepositorioFake() {
-        return (TokenDispositivoRepositorio) Proxy.newProxyInstance(
-                TokenDispositivoRepositorio.class.getClassLoader(),
-                new Class<?>[]{TokenDispositivoRepositorio.class},
+    private TokenDispositivoRepositorioPortaSaida criarRepositorioFake() {
+        return (TokenDispositivoRepositorioPortaSaida) Proxy.newProxyInstance(
+                TokenDispositivoRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[]{TokenDispositivoRepositorioPortaSaida.class},
                 (proxy, method, args) -> {
                     String nome = method.getName();
                     if ("save".equals(nome)) {
@@ -98,7 +99,13 @@ class TokenDispositivoServiceTest {
         propriedades.getToken().setTamanhoBytes(16);
         propriedades.getToken().setValidadeHoras(48);
 
-        tokenDispositivoService = new TokenDispositivoService(tokenRepositorio, propriedades, CLOCK_FIXO);
+        tokenDispositivoService = new TokenDispositivoService(
+                tokenRepositorio,
+                propriedades,
+                CLOCK_FIXO,
+                new HmacSha256JcaAdaptador(),
+                null,
+                (origem, nivel, mensagem, argumentos) -> { });
 
         registroDispositivo = new RegistroDispositivo(
                 UUID.randomUUID(),

@@ -6,10 +6,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.eickrono.api.identidade.aplicacao.excecao.FornecedorEnvioSmsNaoConfiguradoException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
@@ -42,9 +42,8 @@ class CanalEnvioCodigoSmsTest {
         CanalEnvioCodigoSms canal = new CanalEnvioCodigoSms(properties, List.of(new FornecedorSmsFake("log")));
 
         assertThatThrownBy(() -> canal.enviar(registro(), "+5511999990000", "123456"))
-                .isInstanceOf(ResponseStatusException.class)
-                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-                .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+                .isInstanceOf(FornecedorEnvioSmsNaoConfiguradoException.class)
+                .hasMessage("Fornecedor de SMS não configurado: inexistente");
     }
 
     private RegistroDispositivo registro() {

@@ -1,10 +1,13 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoSessaoInternaKeycloak;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "identidade.sessao.interna.keycloak")
-public class SessaoInternaKeycloakProperties {
+public class SessaoInternaKeycloakProperties implements ConfiguracaoSessaoInternaKeycloak {
+
+    private static final Duration TIMEOUT_PADRAO = Duration.ofSeconds(5);
 
     private String urlBase = "http://localhost:8080";
     private String realm = "eickrono";
@@ -16,7 +19,7 @@ public class SessaoInternaKeycloakProperties {
     private String tokenExchangeAudience = "";
     private String tokenExchangeScope = "";
     private String passwordPepper = "";
-    private Duration timeout = Duration.ofSeconds(5);
+    private Duration timeout = TIMEOUT_PADRAO;
 
     public String getUrlBase() {
         return urlBase;

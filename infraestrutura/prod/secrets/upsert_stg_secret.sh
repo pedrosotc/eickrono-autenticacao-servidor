@@ -116,19 +116,23 @@ read_secret_value() {
 secret_value="$(read_secret_value)"
 secret_length="${#secret_value}"
 
+echo "SECRET_ID_CONFIGURED=sim"
+echo "REGION=${region}"
+echo "AWS_PROFILE=${aws_profile:-<default>}"
+echo "VALUE_MODE=${value_mode}"
+echo "VALUE_LENGTH=${secret_length}"
+if [ "$dry_run" = "true" ]; then
+  echo "SECRET_EXISTS=nao-verificado"
+  echo "ACTION=upsert-secret"
+  exit 0
+fi
+
 aws_cmd=(aws)
 if [ -n "$aws_profile" ]; then
   aws_cmd+=(--profile "$aws_profile")
 fi
 
 run_cmd() {
-  if [ "$dry_run" = "true" ]; then
-    printf '[dry-run] '
-    printf '%q ' "$@"
-    printf '\n'
-    return 0
-  fi
-
   if [ -n "${EICKRONO_STG_HISTORICO:-}" ] && [ -f "$LOG_WRAPPER" ]; then
     "$LOG_WRAPPER" "$EICKRONO_STG_HISTORICO" "$@"
     return $?
@@ -148,31 +152,22 @@ if "${aws_cmd[@]}" secretsmanager describe-secret --region "$region" --secret-id
   secret_exists="true"
 fi
 
-echo "SECRET_ID=${secret_id}"
-echo "REGION=${region}"
-echo "AWS_PROFILE=${aws_profile:-<default>}"
-echo "VALUE_MODE=${value_mode}"
-echo "VALUE_LENGTH=${secret_length}"
 echo "SECRET_EXISTS=${secret_exists}"
 
 if [ "$secret_exists" = "true" ]; then
-  jq -n \
+  printf '%s' "$secret_value" | jq -n \
     --arg secretId "$secret_id" \
-    --arg secretString "$secret_value" \
+    --rawfile secretString /dev/stdin \
     '{SecretId: $secretId, SecretString: $secretString}' >"$tmp_payload"
-
-  if [ "$dry_run" = "true" ]; then
-    echo "ACTION=put-secret-value"
-  fi
 
   run_cmd "${aws_cmd[@]}" secretsmanager put-secret-value \
     --region "$region" \
     --cli-input-json "file://${tmp_payload}"
 else
-  jq -n \
+  printf '%s' "$secret_value" | jq -n \
     --arg name "$secret_id" \
     --arg description "$description" \
-    --arg secretString "$secret_value" \
+    --rawfile secretString /dev/stdin \
     --arg kmsKeyId "$kms_key_id" '
       {
         Name: $name,
@@ -181,10 +176,6 @@ else
       + (if $description != "" then {Description: $description} else {} end)
       + (if $kmsKeyId != "" then {KmsKeyId: $kmsKeyId} else {} end)
     ' >"$tmp_payload"
-
-  if [ "$dry_run" = "true" ]; then
-    echo "ACTION=create-secret"
-  fi
 
   run_cmd "${aws_cmd[@]}" secretsmanager create-secret \
     --region "$region" \

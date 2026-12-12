@@ -626,7 +626,7 @@
       "secret": "${KEYCLOAK_CLIENT_THIMISU_BACKEND_SECRET}"
     },
     {
-      "clientId": "autenticacao-servidor",
+      "clientId": "eickrono-autenticacao-interno",
       "name": "Autenticacao Servidor Interno",
       "description": "Cliente confidencial da API Identidade para backchannel com a API Thimisu",
       "enabled": true,
@@ -652,41 +652,14 @@
           }
         },
         {
-          "name": "sub",
+          "name": "aud-api-identidade-eickrono",
           "protocol": "openid-connect",
-          "protocolMapper": "oidc-sub-mapper",
+          "protocolMapper": "oidc-audience-mapper",
           "consentRequired": false,
           "config": {
-            "access.token.claim": "true",
-            "id.token.claim": "true"
-          }
-        },
-        {
-          "name": "email",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "consentRequired": false,
-          "config": {
-            "access.token.claim": "true",
-            "claim.name": "email",
-            "id.token.claim": "true",
-            "jsonType.label": "String",
-            "user.attribute": "email",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "preferred_username",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "consentRequired": false,
-          "config": {
-            "access.token.claim": "true",
-            "claim.name": "preferred_username",
-            "id.token.claim": "true",
-            "jsonType.label": "String",
-            "user.attribute": "username",
-            "userinfo.token.claim": "true"
+            "included.custom.audience": "api-identidade-eickrono",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
           }
         }
       ],

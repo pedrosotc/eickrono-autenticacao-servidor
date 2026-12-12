@@ -1,9 +1,9 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
-import com.eickrono.api.identidade.apresentacao.dto.ValidacaoTokenDispositivoResponse;
+import com.eickrono.api.identidade.adaptador.entrada.rest.resposta.ValidacaoTokenDispositivoResponse;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ValidarTokenDispositivoPortaEntrada;
 import com.eickrono.api.identidade.aplicacao.servico.ResultadoValidacaoTokenDispositivo;
 import com.eickrono.api.identidade.aplicacao.servico.StatusValidacaoTokenDispositivo;
-import com.eickrono.api.identidade.aplicacao.servico.TokenDispositivoService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -31,14 +31,14 @@ public class DeviceTokenFilter extends OncePerRequestFilter {
     private static final String HEADER_DEVICE_TOKEN = "X-Device-Token";
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
-    private final TokenDispositivoService tokenDispositivoService;
+    private final ValidarTokenDispositivoPortaEntrada tokenDispositivoService;
     private final ObjectMapper objectMapper;
 
-    public DeviceTokenFilter(TokenDispositivoService tokenDispositivoService) {
+    public DeviceTokenFilter(ValidarTokenDispositivoPortaEntrada tokenDispositivoService) {
         this(tokenDispositivoService, new ObjectMapper());
     }
 
-    public DeviceTokenFilter(TokenDispositivoService tokenDispositivoService, ObjectMapper objectMapper) {
+    public DeviceTokenFilter(ValidarTokenDispositivoPortaEntrada tokenDispositivoService, ObjectMapper objectMapper) {
         this.tokenDispositivoService = tokenDispositivoService;
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper e obrigatorio").copy();
     }

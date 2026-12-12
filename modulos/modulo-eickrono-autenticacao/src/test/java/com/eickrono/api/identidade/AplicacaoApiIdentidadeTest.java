@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eickrono.api.identidade.support.InfraestruturaTesteIdentidade;
+import com.eickrono.api.identidade.infraestrutura.inicializacao.AplicacaoApiIdentidade;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -27,15 +28,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 
-@SpringBootTest
+@SpringBootTest(classes = AplicacaoApiIdentidade.class)
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = InfraestruturaTesteIdentidade.Initializer.class)
+@Import(com.eickrono.api.identidade.adaptador.entrada.rest.RegistroDispositivoControllerITConfiguration.class)
 class AplicacaoApiIdentidadeTest {
 
     private static final String EXPECTED_AUDIENCE = "eickrono-autenticacao";
@@ -68,6 +71,32 @@ class AplicacaoApiIdentidadeTest {
         assertThat(jwt.getIssuer().toString()).isEqualTo(InfraestruturaTesteIdentidade.obterIssuer());
         assertThat(jwt.getAudience()).contains(EXPECTED_AUDIENCE);
         assertThat(jwt.getExpiresAt()).isAfter(Instant.now());
+    }
+
+    /**
+     * Confirma que uma assinatura válida não permite aceitar um token de outro emissor.
+     * @throws Exception se a infraestrutura de teste não puder assinar o JWT.
+     */
+    @Test
+    void deveRecusarJwtDeOutroEmissor() throws Exception {
+        RSAKey chave = InfraestruturaTesteIdentidade.obterRsaKey();
+        Instant emissao = Instant.now();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .jwtID(UUID.randomUUID().toString())
+                .issuer("https://emissor-nao-confiavel.invalid")
+                .subject("usuario-de-teste")
+                .audience(EXPECTED_AUDIENCE)
+                .issueTime(Date.from(emissao))
+                .notBeforeTime(Date.from(emissao.minusSeconds(5)))
+                .expirationTime(Date.from(emissao.plusSeconds(300)))
+                .build();
+        SignedJWT jwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(chave.getKeyID()).build(),
+                claims);
+        jwt.sign(new RSASSASigner(chave));
+
+        assertThatThrownBy(() -> jwtDecoder.decode(jwt.serialize()))
+                .isInstanceOf(JwtException.class);
     }
 
     @Test

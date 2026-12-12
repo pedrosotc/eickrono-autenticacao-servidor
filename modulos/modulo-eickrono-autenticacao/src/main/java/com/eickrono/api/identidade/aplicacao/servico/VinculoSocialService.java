@@ -1,19 +1,27 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.aplicacao.excecao.ApiAutenticadaException;
+import com.eickrono.api.identidade.aplicacao.porta.saida.ResolvedorProjetoFluxoPublicoPortaSaida;
+
+import com.eickrono.api.identidade.aplicacao.excecao.VinculoSocialException;
+import com.eickrono.api.identidade.aplicacao.comando.AtualizarAvatarPreferidoComando;
+import com.eickrono.api.identidade.aplicacao.comando.UploadAvatarPreferidoComando;
 import com.eickrono.api.identidade.aplicacao.modelo.AvatarCadastroConfirmado;
+import com.eickrono.api.identidade.aplicacao.modelo.CredencialSocialValidada;
 import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeFederadaKeycloak;
+import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeAutenticada;
+import com.eickrono.api.identidade.aplicacao.modelo.PreferenciaAvatarProjeto;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
-import com.eickrono.api.identidade.apresentacao.dto.AtualizarAvatarPreferidoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.UploadAvatarPreferidoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.VinculosSociaisDto;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.GerenciarVinculosSociaisPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AvatarSocialProjetoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.ValidarSenhaAtualPortaSaida;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculoSocialResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculosSociaisResultado;
 import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial;
 import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import com.eickrono.api.identidade.apresentacao.dto.VinculoSocialDto;
+import com.eickrono.api.identidade.aplicacao.porta.saida.FormaAcessoRepositorioPortaSaida;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,90 +31,90 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.UNAUTHORIZED;
-
 /**
  * Serviço para manutenção de vínculos sociais.
  */
-@Service
-public class VinculoSocialService {
+public class VinculoSocialService implements GerenciarVinculosSociaisPortaEntrada {
 
-    private final FormaAcessoRepositorio formaAcessoRepositorio;
+    private final FormaAcessoRepositorioPortaSaida formaAcessoRepositorio;
     private final AuditoriaService auditoriaService;
     private final ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
     private final ClienteAdministracaoVinculosSociaisKeycloak clienteAdministracaoVinculosSociaisKeycloak;
     private final ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak;
-    private final AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico;
-    private final ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
-    private final AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private final ValidarSenhaAtualPortaSaida validarSenhaAtual;
+    private final ResolvedorProjetoFluxoPublicoPortaSaida resolvedorProjetoFluxoPublico;
+    private final AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc;
     private final UploadAvatarCadastroServico uploadAvatarCadastroServico;
 
-    public VinculoSocialService(FormaAcessoRepositorio formaAcessoRepositorio,
+    public VinculoSocialService(FormaAcessoRepositorioPortaSaida formaAcessoRepositorio,
                                 AuditoriaService auditoriaService,
                                 ProvisionamentoIdentidadeService provisionamentoIdentidadeService,
                                 ClienteAdministracaoVinculosSociaisKeycloak clienteAdministracaoVinculosSociaisKeycloak,
                                 ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak,
-                                AutenticacaoSessaoInternaServico autenticacaoSessaoInternaServico,
-                                ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico,
-                                AvatarSocialProjetoJdbc avatarSocialProjetoJdbc,
+                                ValidarSenhaAtualPortaSaida validarSenhaAtual,
+                                ResolvedorProjetoFluxoPublicoPortaSaida resolvedorProjetoFluxoPublico,
+                                AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc,
                                 UploadAvatarCadastroServico uploadAvatarCadastroServico) {
         this.formaAcessoRepositorio = formaAcessoRepositorio;
         this.auditoriaService = auditoriaService;
         this.provisionamentoIdentidadeService = provisionamentoIdentidadeService;
         this.clienteAdministracaoVinculosSociaisKeycloak = clienteAdministracaoVinculosSociaisKeycloak;
         this.clienteAdministracaoCadastroKeycloak = clienteAdministracaoCadastroKeycloak;
-        this.autenticacaoSessaoInternaServico = autenticacaoSessaoInternaServico;
+        this.validarSenhaAtual = validarSenhaAtual;
         this.resolvedorProjetoFluxoPublico = resolvedorProjetoFluxoPublico;
         this.avatarSocialProjetoJdbc = avatarSocialProjetoJdbc;
         this.uploadAvatarCadastroServico = uploadAvatarCadastroServico;
     }
 
-    @Transactional
-    public VinculosSociaisDto listar(final Jwt jwt) {
-        return listar(jwt, null);
+    public VinculosSociaisResultado listar(final IdentidadeAutenticada identidade) {
+        return listar(identidade, null);
     }
 
-    @Transactional
-    public VinculosSociaisDto listar(final Jwt jwt, final String aplicacaoId) {
-        Jwt jwtLocal = Objects.requireNonNull(jwt, "jwt é obrigatório");
-        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(jwtLocal);
-        return sincronizarEListar(jwtLocal, pessoa, aplicacaoId);
+    @Override
+    public VinculosSociaisResultado listar(final IdentidadeAutenticada identidade,
+                                           final String aplicacaoId) {
+        IdentidadeAutenticada identidadeLocal = Objects.requireNonNull(identidade, "identidade é obrigatória");
+        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(identidadeLocal);
+        return sincronizarEListar(identidadeLocal, pessoa, aplicacaoId);
     }
 
-    @Transactional
-    public VinculosSociaisDto sincronizar(final Jwt jwt, final String aliasProvedor, final String aplicacaoId) {
+    @Override
+    public VinculosSociaisResultado sincronizar(final IdentidadeAutenticada identidade,
+                                                final String aliasProvedor,
+                                                final String aplicacaoId) {
         ProvedorVinculoSocial provedor = validarProvedor(aliasProvedor);
-        Jwt jwtLocal = Objects.requireNonNull(jwt, "jwt é obrigatório");
-        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(jwtLocal);
-        VinculosSociaisDto resposta = sincronizarEListar(jwtLocal, pessoa, aplicacaoId);
+        IdentidadeAutenticada identidadeLocal = Objects.requireNonNull(identidade, "identidade é obrigatória");
+        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(identidadeLocal);
+        VinculosSociaisResultado resposta = sincronizarEListar(identidadeLocal, pessoa, aplicacaoId);
         auditoriaService.registrarEvento(
                 "VINCULO_SOCIAL_SINCRONIZADO",
-                jwtLocal.getSubject(),
+                identidadeLocal.sub(),
                 "Provedor=" + provedor.getAliasApi());
         return resposta;
     }
 
-    @Transactional
-    public VinculosSociaisDto vincularConfirmado(final Jwt jwt,
-                                                 final String aliasProvedor,
-                                                 final VinculoSocialConfirmadoCadastro vinculoSocialConfirmado,
-                                                 final String aplicacaoId) {
+    @Override
+    public VinculosSociaisResultado vincularValidado(final IdentidadeAutenticada identidade,
+                                               final String aliasProvedor,
+                                               final CredencialSocialValidada credencial,
+                                               final boolean avatarPreferido,
+                                               final String aplicacaoId) {
         ProvedorVinculoSocial provedor = validarProvedor(aliasProvedor);
-        VinculoSocialConfirmadoCadastro vinculo = Objects.requireNonNull(
-                vinculoSocialConfirmado,
-                "vinculoSocialConfirmado é obrigatório");
+        CredencialSocialValidada credencialSocial = Objects.requireNonNull(credencial, "credencial é obrigatória");
+        VinculoSocialConfirmadoCadastro vinculo = new VinculoSocialConfirmadoCadastro(
+                provedor.getAliasApi(),
+                credencialSocial.identificadorExterno(),
+                credencialSocial.nomeUsuarioExterno(),
+                credencialSocial.email(),
+                credencialSocial.nomeCompleto(),
+                credencialSocial.urlAvatarExterno(),
+                avatarPreferido);
         String identificadorExterno = normalizarTexto(vinculo.identificadorExterno());
         if (identificadorExterno == null) {
-            throw new ResponseStatusException(BAD_REQUEST, "Identificador social externo é obrigatório.");
+            throw VinculoSocialException.solicitacaoInvalida("Identificador social externo é obrigatório.");
         }
-        Jwt jwtLocal = Objects.requireNonNull(jwt, "jwt é obrigatório");
-        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(jwtLocal);
+        IdentidadeAutenticada identidadeLocal = Objects.requireNonNull(identidade, "identidade é obrigatória");
+        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(identidadeLocal);
         IdentidadeFederadaKeycloak identidadeFederada = new IdentidadeFederadaKeycloak(
                 provedor,
                 identificadorExterno,
@@ -114,11 +122,11 @@ public class VinculoSocialService {
                 normalizarTexto(vinculo.nomeCompleto()),
                 normalizarTexto(vinculo.urlAvatarExterno()));
         validarConflitoVinculoSocial(pessoa, identidadeFederada);
-        clienteAdministracaoCadastroKeycloak.vincularIdentidadeFederada(jwtLocal.getSubject(), identidadeFederada);
+        clienteAdministracaoCadastroKeycloak.vincularIdentidadeFederada(identidadeLocal.sub(), identidadeFederada);
 
         OffsetDateTime instanteSincronizacao = OffsetDateTime.now();
         List<IdentidadeFederadaKeycloak> identidadesFederadas = new ArrayList<>(
-                clienteAdministracaoVinculosSociaisKeycloak.listarIdentidadesFederadas(jwtLocal.getSubject()));
+                clienteAdministracaoVinculosSociaisKeycloak.listarIdentidadesFederadas(identidadeLocal.sub()));
         if (!contemIdentidadeFederada(identidadesFederadas, identidadeFederada)) {
             identidadesFederadas.add(identidadeFederada);
         }
@@ -128,94 +136,90 @@ public class VinculoSocialService {
                 identidadeFederada.nomeExibicaoExterno(),
                 identidadeFederada.urlAvatarExterno());
         reconciliarFormasAcessoSociais(pessoa, identidadesFederadas, instanteSincronizacao);
-        sincronizarAvataresMultiapp(jwtLocal, pessoa, instanteSincronizacao, identidadesFederadas, aplicacaoId);
-        if (vinculo.avatarPreferido() && normalizarTexto(vinculo.urlAvatarExterno()) != null) {
+        sincronizarAvataresMultiapp(identidadeLocal, pessoa, instanteSincronizacao, identidadesFederadas, aplicacaoId);
+        if (avatarPreferido && normalizarTexto(vinculo.urlAvatarExterno()) != null) {
             resolverProjetoOpcional(aplicacaoId).ifPresent(projeto -> avatarSocialProjetoJdbc.definirAvatarSocial(
-                    jwtLocal.getSubject(),
+                    identidadeLocal.sub(),
                     projeto.clienteEcossistemaId(),
                     provedor,
                     instanteSincronizacao));
         }
         auditoriaService.registrarEvento(
                 "VINCULO_SOCIAL_VINCULADO",
-                jwtLocal.getSubject(),
+                identidadeLocal.sub(),
                 "Provedor=" + provedor.getAliasApi());
         return montarResposta(
                 formaAcessoRepositorio.findByPessoa(pessoa),
                 resolverProjetoOpcional(aplicacaoId),
-                jwtLocal.getSubject());
+                identidadeLocal.sub());
     }
 
-    @Transactional
-    public VinculosSociaisDto remover(final Jwt jwt, final String aliasProvedor) {
-        return remover(jwt, aliasProvedor, null, null);
+    public VinculosSociaisResultado remover(final IdentidadeAutenticada identidade, final String aliasProvedor) {
+        return remover(identidade, aliasProvedor, null, null);
     }
 
-    @Transactional
-    public VinculosSociaisDto remover(final Jwt jwt,
+    @Override
+    public VinculosSociaisResultado remover(final IdentidadeAutenticada identidade,
                                       final String aliasProvedor,
                                       final String senhaConfirmacao,
                                       final String aplicacaoId) {
         ProvedorVinculoSocial provedor = validarProvedor(aliasProvedor);
-        Objects.requireNonNull(jwt, "jwt é obrigatório");
-        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(jwt);
+        IdentidadeAutenticada identidadeLocal = Objects.requireNonNull(identidade, "identidade é obrigatória");
+        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(identidadeLocal);
         confirmarReautenticacaoPorSenha(pessoa, provedor, senhaConfirmacao);
         OffsetDateTime instanteSincronizacao = OffsetDateTime.now();
-        clienteAdministracaoVinculosSociaisKeycloak.removerIdentidadeFederada(jwt.getSubject(), provedor);
+        clienteAdministracaoVinculosSociaisKeycloak.removerIdentidadeFederada(identidadeLocal.sub(), provedor);
         List<IdentidadeFederadaKeycloak> identidadesFederadas = clienteAdministracaoVinculosSociaisKeycloak
-                .listarIdentidadesFederadas(jwt.getSubject());
+                .listarIdentidadesFederadas(identidadeLocal.sub());
         reconciliarFormasAcessoSociais(pessoa, identidadesFederadas, instanteSincronizacao);
-        sincronizarAvataresMultiapp(jwt, pessoa, instanteSincronizacao, identidadesFederadas, aplicacaoId);
-        auditoriaService.registrarEvento("VINCULO_SOCIAL_REMOVIDO", jwt.getSubject(),
+        sincronizarAvataresMultiapp(identidadeLocal, pessoa, instanteSincronizacao, identidadesFederadas, aplicacaoId);
+        auditoriaService.registrarEvento("VINCULO_SOCIAL_REMOVIDO", identidadeLocal.sub(),
                 "Provedor=" + provedor.getAliasApi());
         return montarResposta(
                 formaAcessoRepositorio.findByPessoa(pessoa),
                 resolverProjetoOpcional(aplicacaoId),
-                jwt.getSubject());
+                identidadeLocal.sub());
     }
 
-    @Transactional
-    public VinculosSociaisDto atualizarAvatarPreferido(final Jwt jwt,
-                                                       final AtualizarAvatarPreferidoApiRequest requisicao) {
-        Objects.requireNonNull(jwt, "jwt é obrigatório");
+    @Override
+    public VinculosSociaisResultado atualizarAvatarPreferido(final IdentidadeAutenticada identidade,
+                                                             final AtualizarAvatarPreferidoComando requisicao) {
+        IdentidadeAutenticada identidadeLocal = Objects.requireNonNull(identidade, "identidade é obrigatória");
         Objects.requireNonNull(requisicao, "requisicao é obrigatória");
         ProjetoFluxoPublicoResolvido projeto = resolvedorProjetoFluxoPublico.resolverAtivo(requisicao.aplicacaoId());
         OffsetDateTime agora = OffsetDateTime.now();
         String origem = Objects.requireNonNull(requisicao.origem(), "origem é obrigatória").trim().toUpperCase(Locale.ROOT);
         switch (origem) {
             case "SOCIAL" -> avatarSocialProjetoJdbc.definirAvatarSocial(
-                    jwt.getSubject(),
+                    identidadeLocal.sub(),
                     projeto.clienteEcossistemaId(),
                     validarProvedor(requisicao.provedor()),
                     agora
             );
             case "URL_EXTERNA" -> avatarSocialProjetoJdbc.definirAvatarUrl(
-                    jwt.getSubject(),
+                    identidadeLocal.sub(),
                     projeto.clienteEcossistemaId(),
                     requisicao.url(),
                     agora
             );
             case "NENHUM" -> avatarSocialProjetoJdbc.limparAvatarPreferido(
-                    jwt.getSubject(),
+                    identidadeLocal.sub(),
                     projeto.clienteEcossistemaId(),
                     agora
             );
-            default -> throw new ResponseStatusException(
-                    BAD_REQUEST,
-                    "Origem de avatar preferido inválida."
-            );
+            default -> throw VinculoSocialException.solicitacaoInvalida("Origem de avatar preferido inválida.");
         }
-        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(jwt);
+        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(identidadeLocal);
         return montarResposta(
                 formaAcessoRepositorio.findByPessoa(pessoa),
                 Optional.of(projeto),
-                jwt.getSubject());
+                identidadeLocal.sub());
     }
 
-    @Transactional
-    public VinculosSociaisDto uploadAvatarPreferido(final Jwt jwt,
-                                                    final UploadAvatarPreferidoApiRequest requisicao) {
-        Objects.requireNonNull(jwt, "jwt é obrigatório");
+    @Override
+    public VinculosSociaisResultado uploadAvatarPreferido(final IdentidadeAutenticada identidade,
+                                                          final UploadAvatarPreferidoComando requisicao) {
+        IdentidadeAutenticada identidadeLocal = Objects.requireNonNull(identidade, "identidade é obrigatória");
         Objects.requireNonNull(requisicao, "requisicao é obrigatória");
         ProjetoFluxoPublicoResolvido projeto = resolvedorProjetoFluxoPublico.resolverAtivo(requisicao.aplicacaoId());
         AvatarCadastroConfirmado avatarMaterializado = uploadAvatarCadastroServico.materializar(
@@ -233,23 +237,21 @@ public class VinculoSocialService {
                 )
         );
         if (avatarMaterializado == null || normalizarTexto(avatarMaterializado.urlAvatar()) == null) {
-            throw new ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_GATEWAY,
-                    "Nao foi possivel materializar o avatar do usuario."
-            );
+            throw VinculoSocialException.servicoExternoIndisponivel(
+                    "Nao foi possivel materializar o avatar do usuario.");
         }
         OffsetDateTime agora = OffsetDateTime.now();
         avatarSocialProjetoJdbc.definirAvatarUrl(
-                jwt.getSubject(),
+                identidadeLocal.sub(),
                 projeto.clienteEcossistemaId(),
                 avatarMaterializado.urlAvatar(),
                 agora
         );
-        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(jwt);
+        Pessoa pessoa = provisionamentoIdentidadeService.provisionarOuAtualizar(identidadeLocal);
         return montarResposta(
                 formaAcessoRepositorio.findByPessoa(pessoa),
                 Optional.of(projeto),
-                jwt.getSubject());
+                identidadeLocal.sub());
     }
 
     private boolean possuiAutenticacaoPorSenha(final Pessoa pessoa) {
@@ -260,44 +262,14 @@ public class VinculoSocialService {
     private void confirmarReautenticacaoPorSenha(final Pessoa pessoa,
                                                  final ProvedorVinculoSocial provedor,
                                                  final String senhaConfirmacao) {
-        String senhaNormalizada = senhaConfirmacao == null ? "" : senhaConfirmacao.trim();
-        if (senhaNormalizada.isEmpty()) {
-            throw new ApiAutenticadaException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST,
-                    "senha_confirmacao_obrigatoria",
-                    "Informe a senha atual para confirmar a desvinculação.",
-                    Map.of(
-                            "provedor", provedor.getAliasApi(),
-                            "exigeReautenticacao", true
-                    )
-            );
+        if (senhaConfirmacao == null || senhaConfirmacao.isBlank()) {
+            throw VinculoSocialException.senhaConfirmacaoObrigatoria(provedor.getAliasApi());
         }
         if (!possuiAutenticacaoPorSenha(pessoa)) {
-            throw new ApiAutenticadaException(
-                    org.springframework.http.HttpStatus.CONFLICT,
-                    "reautenticacao_senha_indisponivel",
-                    "Esta conta não possui autenticação por senha disponível para confirmar a operação.",
-                    Map.of(
-                            "provedor", provedor.getAliasApi(),
-                            "exigeReautenticacao", true
-                    )
-            );
+            throw VinculoSocialException.reautenticacaoIndisponivel(provedor.getAliasApi());
         }
-        try {
-            autenticacaoSessaoInternaServico.autenticar(pessoa.getEmail(), senhaNormalizada);
-        } catch (ResponseStatusException exception) {
-            if (exception.getStatusCode().value() == UNAUTHORIZED.value()) {
-                throw new ApiAutenticadaException(
-                        org.springframework.http.HttpStatus.UNAUTHORIZED,
-                        "senha_confirmacao_invalida",
-                        "A senha informada não confere com a conta atual.",
-                        Map.of(
-                                "provedor", provedor.getAliasApi(),
-                                "exigeReautenticacao", true
-                        )
-                );
-            }
-            throw exception;
+        if (!validarSenhaAtual.validar(pessoa.getEmail(), senhaConfirmacao)) {
+            throw VinculoSocialException.senhaConfirmacaoInvalida(provedor.getAliasApi());
         }
     }
 
@@ -310,10 +282,7 @@ public class VinculoSocialService {
                 identidadeFederada.identificadorCanonico()
         );
         if (conflito.isPresent() && !Objects.equals(conflito.orElseThrow().getPessoa().getId(), pessoa.getId())) {
-            throw new ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT,
-                    "Esta conta social já está vinculada a outro usuário."
-            );
+            throw VinculoSocialException.conflito("Esta conta social já está vinculada a outro usuário.");
         }
     }
 
@@ -384,9 +353,9 @@ public class VinculoSocialService {
         return remotos;
     }
 
-    private VinculosSociaisDto montarResposta(final List<FormaAcesso> formasAcessoPersistidas,
-                                              final Optional<ProjetoFluxoPublicoResolvido> projeto,
-                                              final String subjectRemoto) {
+    private VinculosSociaisResultado montarResposta(final List<FormaAcesso> formasAcessoPersistidas,
+                                                    final Optional<ProjetoFluxoPublicoResolvido> projeto,
+                                                    final String subjectRemoto) {
         Map<ProvedorVinculoSocial, FormaAcesso> formasPorProvedor = formasAcessoPersistidas.stream()
                 .filter(forma -> forma.getTipo() == TipoFormaAcesso.SOCIAL)
                 .filter(forma -> resolverProvedor(forma.getProvedor()).isPresent())
@@ -394,14 +363,14 @@ public class VinculoSocialService {
                         (mapa, forma) -> resolverProvedor(forma.getProvedor())
                                 .ifPresent(provedor -> mapa.put(provedor, forma)),
                         Map::putAll);
-        AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto preferencia = projeto
+        PreferenciaAvatarProjeto preferencia = projeto
                 .map(item -> avatarSocialProjetoJdbc.buscarPreferencia(subjectRemoto, item.clienteEcossistemaId()))
-                .orElseGet(AvatarSocialProjetoJdbc.PreferenciaAvatarProjeto::vazia);
-        List<VinculoSocialDto> provedores = Arrays.stream(ProvedorVinculoSocial.values())
+                .orElseGet(PreferenciaAvatarProjeto::vazia);
+        List<VinculoSocialResultado> provedores = Arrays.stream(ProvedorVinculoSocial.values())
                 .map(provedor -> {
                     FormaAcesso forma = formasPorProvedor.get(provedor);
                     DiagnosticoAvatarSocial diagnosticoAvatar = diagnosticarAvatarSocial(provedor, forma);
-                    return new VinculoSocialDto(
+                    return new VinculoSocialResultado(
                             provedor.getAliasApi(),
                             true,
                             forma != null,
@@ -416,7 +385,7 @@ public class VinculoSocialService {
                             diagnosticoAvatar.mensagem());
                 })
                 .toList();
-        return new VinculosSociaisDto(provedores, preferencia.origem(), preferencia.url());
+        return new VinculosSociaisResultado(provedores, preferencia.origem(), preferencia.url());
     }
 
     private DiagnosticoAvatarSocial diagnosticarAvatarSocial(final ProvedorVinculoSocial provedor,
@@ -429,10 +398,10 @@ public class VinculoSocialService {
                     "PROVEDOR_SEM_SUPORTE_DE_FOTO",
                     "Esta conta esta vinculada, mas este provedor nao disponibiliza foto para uso no perfil neste aplicativo.");
         }
-        if (forma != null && forma.getUrlAvatarExterno() != null && !forma.getUrlAvatarExterno().isBlank()) {
+        if (forma.getUrlAvatarExterno() != null && !forma.getUrlAvatarExterno().isBlank()) {
             return new DiagnosticoAvatarSocial("FOTO_DISPONIVEL", null);
         }
-        if (forma != null && forma.getAvatarExternoAtualizadoEm() != null) {
+        if (forma.getAvatarExternoAtualizadoEm() != null) {
             return new DiagnosticoAvatarSocial(
                     "FOTO_REMOVIDA_APOS_SINCRONIZACAO",
                     "A foto desta rede social nao esta mais disponivel. Por isso ela deixou de poder ser usada como foto de perfil.");
@@ -444,8 +413,7 @@ public class VinculoSocialService {
 
     private ProvedorVinculoSocial validarProvedor(final String aliasProvedor) {
         return resolverProvedor(aliasProvedor)
-                .orElseThrow(() -> new ResponseStatusException(
-                        BAD_REQUEST,
+                .orElseThrow(() -> VinculoSocialException.solicitacaoInvalida(
                         "Provedor social não suportado: " + aliasProvedor));
     }
 
@@ -489,21 +457,21 @@ public class VinculoSocialService {
         return Optional.of(resolvedorProjetoFluxoPublico.resolverAtivo(aplicacaoId));
     }
 
-    private VinculosSociaisDto sincronizarEListar(final Jwt jwt,
+    private VinculosSociaisResultado sincronizarEListar(final IdentidadeAutenticada identidade,
                                                   final Pessoa pessoa,
                                                   final String aplicacaoId) {
         OffsetDateTime instanteSincronizacao = OffsetDateTime.now();
         List<IdentidadeFederadaKeycloak> identidadesFederadas =
-                clienteAdministracaoVinculosSociaisKeycloak.listarIdentidadesFederadas(jwt.getSubject());
+                clienteAdministracaoVinculosSociaisKeycloak.listarIdentidadesFederadas(identidade.sub());
         reconciliarFormasAcessoSociais(pessoa, identidadesFederadas, instanteSincronizacao);
-        sincronizarAvataresMultiapp(jwt, pessoa, instanteSincronizacao, identidadesFederadas, aplicacaoId);
+        sincronizarAvataresMultiapp(identidade, pessoa, instanteSincronizacao, identidadesFederadas, aplicacaoId);
         return montarResposta(
                 formaAcessoRepositorio.findByPessoa(pessoa),
                 resolverProjetoOpcional(aplicacaoId),
-                jwt.getSubject());
+                identidade.sub());
     }
 
-    private void sincronizarAvataresMultiapp(final Jwt jwt,
+    private void sincronizarAvataresMultiapp(final IdentidadeAutenticada identidade,
                                              final Pessoa pessoa,
                                              final OffsetDateTime instanteSincronizacao,
                                              final List<IdentidadeFederadaKeycloak> identidadesFederadas,
@@ -513,7 +481,7 @@ public class VinculoSocialService {
             return;
         }
         avatarSocialProjetoJdbc.sincronizar(
-                jwt.getSubject(),
+                identidade.sub(),
                 pessoa.getEmail(),
                 projeto.orElseThrow().clienteEcossistemaId(),
                 instanteSincronizacao,

@@ -3,13 +3,13 @@ services:
     image: mailhog/mailhog:v1.0.1
     container_name: eickrono-mailhog-dev
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     networks:
       - rede_interna_dev
 
   eickrono-keycloak:
-    image: quay.io/keycloak/keycloak:26.5.5
+    image: quay.io/keycloak/keycloak:26.8.0
     container_name: eickrono-keycloak-dev
     entrypoint:
       [
@@ -19,8 +19,6 @@ services:
     command:
       [
         "start",
-        "--http-enabled=true",
-        "--hostname-strict=false",
         "--features=${KEYCLOAK_FEATURES:-instagram-broker:v1,token-exchange:v1,admin-fine-grained-authz:v1}",
         "--spi-theme-static-max-age=-1"
       ]
@@ -30,29 +28,41 @@ services:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KC_DB: ${KC_DB}
-      KC_DB_URL_HOST: ${KEYCLOAK_POSTGRES_HOST}
-      KC_DB_URL_PORT: ${KEYCLOAK_POSTGRES_PORT}
+      KC_DB_URL_HOST: postgres
+      KC_DB_URL_PORT: 5432
       KC_DB_URL_DATABASE: ${KEYCLOAK_POSTGRES_DB}
       KC_DB_USERNAME: ${KEYCLOAK_POSTGRES_USER}
       KC_DB_PASSWORD: ${KEYCLOAK_POSTGRES_PASSWORD}
       KC_PROXY: ${KC_PROXY}
+      KC_HTTPS_PORT: 8443
+      KC_HTTPS_CERTIFICATE_FILE: /certificados/keycloak-servidor.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /certificados/keycloak-servidor.key
+      KC_HTTPS_CLIENT_AUTH: request
+      KC_HTTPS_TRUST_STORE_FILE: /certificados/backchannel-truststore.p12
+      KC_HTTPS_TRUST_STORE_PASSWORD: ${MTLS_TRUSTSTORE_SENHA}
+      KC_HTTPS_TRUST_STORE_TYPE: PKCS12
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/certificados/runtime-truststore.jks -Djavax.net.ssl.trustStoreType=JKS
       KEYCLOAK_IMPORT_REALM_FILE: desenvolvimento-realm.json
       KEYCLOAK_IMPORT_REALM_TARGET_FILE: eickrono-realm.json
-      KC_HOSTNAME_URL: ${KEYCLOAK_FRONTEND_URL}
+      KC_HOSTNAME: ${KEYCLOAK_FRONTEND_URL}
       EICKRONO_PASSWORD_PEPPER: ${EICKRONO_PASSWORD_PEPPER}
       EICKRONO_AUTENTICACAO_API_BASE_URL: https://eickrono-autenticacao:8443
       EICKRONO_INTERNAL_SECRET: ${EICKRONO_INTERNAL_SECRET}
-      EICKRONO_KEYCLOAK_URL_BASE: http://eickrono-keycloak:8080
+      KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_COFRE_SECRET: ${KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_COFRE_SECRET:-}
+      KEYCLOAK_CLIENT_SUPORTE_PAGAMENTOS_SECRET: ${KEYCLOAK_CLIENT_SUPORTE_PAGAMENTOS_SECRET:-}
+      EICKRONO_KEYCLOAK_URL_BASE: https://eickrono-keycloak:8443
       EICKRONO_KEYCLOAK_REALM: eickrono
       EICKRONO_AUTENTICACAO_CLIENT_ID_INTERNO: ${EICKRONO_AUTENTICACAO_CLIENT_ID_INTERNO:-eickrono-keycloak}
-      EICKRONO_AUTENTICACAO_CLIENT_SECRET_INTERNO: ${EICKRONO_AUTENTICACAO_CLIENT_SECRET_INTERNO:-CHANGE_ME}
+      EICKRONO_AUTENTICACAO_CLIENT_SECRET_INTERNO: ${EICKRONO_AUTENTICACAO_CLIENT_SECRET_INTERNO:-}
+      EICKRONO_COFRE_BOOTSTRAP_HABILITADO: ${EICKRONO_COFRE_BOOTSTRAP_HABILITADO:-true}
+      EICKRONO_COFRE_API_BASE_URL: ${EICKRONO_COFRE_API_BASE_URL:-https://cofre:8092}
       EICKRONO_INTERNO_MTLS_HABILITADO: "true"
       EICKRONO_INTERNO_MTLS_KEYSTORE_ARQUIVO: /certificados/eickrono-keycloak.p12
       EICKRONO_INTERNO_MTLS_KEYSTORE_SENHA: ${MTLS_KEYSTORE_SENHA}
       EICKRONO_INTERNO_MTLS_TRUSTSTORE_ARQUIVO: /certificados/backchannel-truststore.p12
       EICKRONO_INTERNO_MTLS_TRUSTSTORE_SENHA: ${MTLS_TRUSTSTORE_SENHA}
     ports:
-      - "${KEYCLOAK_PORT}:8080"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${KEYCLOAK_PORT}:8443"
     healthcheck:
       test: ["CMD-SHELL", "kill -0 1"]
       interval: 10s
@@ -67,10 +77,10 @@ services:
       - ../../autorizacao/providers/mapeamentos-atributos:/opt/keycloak/providers/mapeamentos-atributos:ro
       - ../../autorizacao/providers/scripts-spi:/opt/keycloak/providers/scripts-spi:ro
       - ./certificados:/certificados:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     networks:
       - rede_interna_dev
+      - eickrono-interno
+      - postgres_dev
     # Mantemos o container em execução assim que iniciar; as APIs aguardam apenas a inicialização.
 
   eickrono-autenticacao:
@@ -82,6 +92,10 @@ services:
       - .env
     environment:
       SPRING_PROFILES_ACTIVE: dev
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_KEY_STORE: file:/certificados/eickrono-autenticacao.p12
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      SERVER_SSL_KEY_STORE_PASSWORD: ${MTLS_KEYSTORE_SENHA}
       SPRING_DATASOURCE_URL: jdbc:postgresql://${AUTENTICACAO_POSTGRES_HOST}:${AUTENTICACAO_POSTGRES_PORT}/${AUTENTICACAO_POSTGRES_DB}
       SPRING_DATASOURCE_USERNAME: ${AUTENTICACAO_POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${AUTENTICACAO_POSTGRES_PASSWORD}
@@ -91,22 +105,25 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${OIDC_ISSUER_URI}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${OIDC_JWKS_URI}
       EICKRONO_INTERNAL_SECRET: ${EICKRONO_INTERNAL_SECRET}
-      INTEGRACAO_IDENTIDADE_URL_BASE: http://identidade-servidor:8081
+      INTEGRACAO_INTERNA_CLIENTE_THIMISU: ${INTEGRACAO_INTERNA_CLIENTE_THIMISU:-thimisu-backend}
+      INTEGRACAO_INTERNA_CLIENTE_AUTORIZACAO: ${EICKRONO_AUTENTICACAO_CLIENT_ID_INTERNO:-eickrono-keycloak}
+      INTEGRACAO_INTERNA_CLIENTE_AUTENTICACAO: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_ID:-eickrono-autenticacao-interno}
+      INTEGRACAO_IDENTIDADE_URL_BASE: https://identidade-servidor:8443
       INTEGRACAO_IDENTIDADE_TIMEOUT: ${INTEGRACAO_IDENTIDADE_TIMEOUT:-PT5S}
-      INTEGRACAO_IDENTIDADE_JWT_INTERNO_URL_BASE: http://eickrono-keycloak:8080
+      INTEGRACAO_IDENTIDADE_JWT_INTERNO_URL_BASE: https://eickrono-keycloak:8443
       INTEGRACAO_IDENTIDADE_JWT_INTERNO_REALM: eickrono
       INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_ID: ${INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_ID:-eickrono-autenticacao-interno}
-      INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_SECRET: ${INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_SECRET:-CHANGE_ME}
-      INTEGRACAO_PERFIL_URL_BASE: ${INTEGRACAO_PERFIL_URL_BASE:-https://host.docker.internal:18483}
+      INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_SECRET: ${INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_SECRET:?Configure_INTEGRACAO_IDENTIDADE_JWT_INTERNO_CLIENT_SECRET}
+      INTEGRACAO_PERFIL_URL_BASE: ${INTEGRACAO_PERFIL_URL_BASE:-https://thimisu-backend:8443}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE: http://eickrono-keycloak:8080
+      IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE: https://eickrono-keycloak:8443
       IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM: eickrono
       IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID}
       IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_SCOPE: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_SCOPE:-openid identidade:ler vinculos:ler vinculos:escrever offline_access}
-      INTEGRACAO_PERFIL_JWT_INTERNO_URL_BASE: http://eickrono-keycloak:8080
+      INTEGRACAO_PERFIL_JWT_INTERNO_URL_BASE: https://eickrono-keycloak:8443
       INTEGRACAO_PERFIL_JWT_INTERNO_REALM: eickrono
       INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_ID: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_ID:-eickrono-autenticacao-interno}
-      INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:-CHANGE_ME}
+      INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:?Configure_INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET}
       IDENTIDADE_CADASTRO_EMAIL_FORNECEDOR: ${IDENTIDADE_CADASTRO_EMAIL_FORNECEDOR:-smtp}
       IDENTIDADE_CADASTRO_EMAIL_REMETENTE: ${IDENTIDADE_CADASTRO_EMAIL_REMETENTE:-no-reply-dev@eickrono.local}
       IDENTIDADE_CADASTRO_EMAIL_NOME_APLICACAO: ${IDENTIDADE_CADASTRO_EMAIL_NOME_APLICACAO:-Eickrono Dev}
@@ -116,12 +133,14 @@ services:
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
       SPRING_MAIL_SMTP_AUTH: ${SPRING_MAIL_SMTP_AUTH:-false}
       SPRING_MAIL_SMTP_STARTTLS_ENABLE: ${SPRING_MAIL_SMTP_STARTTLS_ENABLE:-false}
-      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE: http://eickrono-keycloak:8080
+      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE: https://eickrono-keycloak:8443
       IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM: eickrono
-      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
-      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_REALM: eickrono
+      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_ID: eickrono-autenticacao-admin
+      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_ADMIN_SECRET:?Configure_KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_ADMIN_SECRET}
       EICKRONO_PASSWORD_PEPPER: ${EICKRONO_PASSWORD_PEPPER}
       SEGURANCA_MTLS_HABILITADO: "true"
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/certificados/runtime-truststore.jks -Djavax.net.ssl.trustStoreType=JKS
       SEGURANCA_MTLS_PORTA_INTERNA: 8443
       SEGURANCA_MTLS_KEYSTORE_ARQUIVO: file:/certificados/eickrono-autenticacao.p12
       SEGURANCA_MTLS_KEYSTORE_SENHA: ${MTLS_KEYSTORE_SENHA}
@@ -129,20 +148,18 @@ services:
       SEGURANCA_MTLS_TRUSTSTORE_SENHA: ${MTLS_TRUSTSTORE_SENHA}
       SERVIDOR_AUTORIZACAO_MTLS_CERTIFICADO: ${MTLS_CERT_PATH}
       SERVIDOR_AUTORIZACAO_MTLS_SENHA: ${MTLS_CERT_SENHA}
-      JAVA_OPTS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${API_AUTENTICACAO_DEBUG_PORT:-${API_IDENTIDADE_DEBUG_PORT:-5005}}"
+      JAVA_OPTS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
     ports:
-      - "${API_AUTENTICACAO_PORT:-${API_IDENTIDADE_PORT:-8081}}:8081"
-      - "${API_AUTENTICACAO_MTLS_PORT:-${API_IDENTIDADE_MTLS_PORT:-18481}}:8443"
-      - "${API_AUTENTICACAO_DEBUG_PORT:-${API_IDENTIDADE_DEBUG_PORT:-5005}}:5005"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${API_AUTENTICACAO_PORT:-${API_IDENTIDADE_PORT:-8081}}:8081"
+      - "127.0.0.1:${API_AUTENTICACAO_DEBUG_PORT:-${API_IDENTIDADE_DEBUG_PORT:-15005}}:5005"
     depends_on:
       eickrono-keycloak:
         condition: service_healthy
     volumes:
       - ./certificados:/certificados:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     networks:
       - rede_interna_dev
+      - postgres_dev
 
   identidade-servidor:
     build:
@@ -161,9 +178,13 @@ services:
       SPRING_FLYWAY_SCHEMAS: identidade
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${OIDC_ISSUER_URI}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${OIDC_JWKS_URI}
-      IDENTIDADE_API_BASE_URL: http://identidade-servidor:8081
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_KEY_STORE: file:/certificados/api-identidade-eickrono.p12
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      SERVER_SSL_KEY_STORE_PASSWORD: ${MTLS_KEYSTORE_SENHA}
+      IDENTIDADE_API_BASE_URL: https://identidade-servidor:8443
       EICKRONO_INTERNAL_SECRET: ${EICKRONO_INTERNAL_SECRET}
-      INTEGRACAO_PERFIL_URL_BASE: ${INTEGRACAO_PERFIL_URL_BASE:-https://host.docker.internal:18483}
+      INTEGRACAO_PERFIL_URL_BASE: ${INTEGRACAO_PERFIL_URL_BASE:-https://thimisu-backend:8443}
       IDENTIDADE_DEVICE_TOKEN_SECRET: ${IDENTIDADE_DEVICE_TOKEN_SECRET}
       IDENTIDADE_CODIGO_TOKEN_SECRET: ${IDENTIDADE_CODIGO_TOKEN_SECRET}
       IDENTIDADE_AVATAR_STORAGE_TIPO: ${IDENTIDADE_AVATAR_STORAGE_TIPO}
@@ -171,13 +192,13 @@ services:
       IDENTIDADE_AVATAR_STORAGE_DIRETORIO: ${IDENTIDADE_AVATAR_STORAGE_DIRETORIO}
       IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE: ${IDENTIDADE_AVATAR_STORAGE_PUBLIC_URL_BASE}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE: http://eickrono-keycloak:8080
+      IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE: https://eickrono-keycloak:8443
       IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM: eickrono
       IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID}
-      INTEGRACAO_PERFIL_JWT_INTERNO_URL_BASE: http://eickrono-keycloak:8080
+      INTEGRACAO_PERFIL_JWT_INTERNO_URL_BASE: https://eickrono-keycloak:8443
       INTEGRACAO_PERFIL_JWT_INTERNO_REALM: eickrono
       INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_ID: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_ID:-eickrono-autenticacao-interno}
-      INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:-CHANGE_ME}
+      INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET: ${INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET:?Configure_INTEGRACAO_PERFIL_JWT_INTERNO_CLIENT_SECRET}
       IDENTIDADE_CADASTRO_EMAIL_FORNECEDOR: ${IDENTIDADE_CADASTRO_EMAIL_FORNECEDOR:-smtp}
       IDENTIDADE_CADASTRO_EMAIL_REMETENTE: ${IDENTIDADE_CADASTRO_EMAIL_REMETENTE:-no-reply-dev@eickrono.local}
       IDENTIDADE_CADASTRO_EMAIL_NOME_APLICACAO: ${IDENTIDADE_CADASTRO_EMAIL_NOME_APLICACAO:-Eickrono Dev}
@@ -187,12 +208,10 @@ services:
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
       SPRING_MAIL_SMTP_AUTH: ${SPRING_MAIL_SMTP_AUTH:-false}
       SPRING_MAIL_SMTP_STARTTLS_ENABLE: ${SPRING_MAIL_SMTP_STARTTLS_ENABLE:-false}
-      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE: http://eickrono-keycloak:8080
+      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE: https://eickrono-keycloak:8443
       IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM: eickrono
-      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
-      IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
-      EICKRONO_PASSWORD_PEPPER: ${EICKRONO_PASSWORD_PEPPER}
       SEGURANCA_MTLS_HABILITADO: "true"
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/certificados/runtime-truststore.jks -Djavax.net.ssl.trustStoreType=JKS
       SEGURANCA_MTLS_PORTA_INTERNA: 8443
       SEGURANCA_MTLS_KEYSTORE_ARQUIVO: file:/certificados/api-identidade-eickrono.p12
       SEGURANCA_MTLS_KEYSTORE_SENHA: ${MTLS_KEYSTORE_SENHA}
@@ -201,17 +220,16 @@ services:
       SERVIDOR_AUTORIZACAO_MTLS_CERTIFICADO: ${MTLS_CERT_PATH}
       SERVIDOR_AUTORIZACAO_MTLS_SENHA: ${MTLS_CERT_SENHA}
     ports:
-      - "${API_IDENTIDADE_AVATAR_PUBLICA_PORT:-8084}:8081"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:${API_IDENTIDADE_AVATAR_PUBLICA_PORT:-8084}:8081"
     depends_on:
       eickrono-keycloak:
         condition: service_healthy
     volumes:
       - ./certificados:/certificados:ro
       - identidade_avatar_dev:/var/lib/eickrono/avatares
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     networks:
       - rede_interna_dev
+      - postgres_dev
 
   api-contas-eickrono:
     build:
@@ -229,20 +247,20 @@ services:
       SPRING_FLYWAY_SCHEMAS: contas
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${OIDC_ISSUER_URI}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${OIDC_JWKS_URI}
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/certificados/runtime-truststore.jks -Djavax.net.ssl.trustStoreType=JKS
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       SERVIDOR_AUTORIZACAO_MTLS_CERTIFICADO: ${MTLS_CERT_PATH}
       SERVIDOR_AUTORIZACAO_MTLS_SENHA: ${MTLS_CERT_SENHA}
       JAVA_OPTS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${API_CONTAS_DEBUG_PORT}"
     ports:
-      - "${API_CONTAS_PORT}:8082"
-      - "${API_CONTAS_DEBUG_PORT}:5006"
+      - "127.0.0.1:${API_CONTAS_PORT}:8082"
+      - "127.0.0.1:${API_CONTAS_DEBUG_PORT}:5006"
     depends_on:
       eickrono-keycloak:
         condition: service_healthy
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     networks:
       - rede_interna_dev
+      - postgres_dev
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.100.0
@@ -256,6 +274,13 @@ services:
 networks:
   rede_interna_dev:
     driver: bridge
+    name: eickrono_autenticacao_rede_interna_dev
+  eickrono-interno:
+    external: true
+    name: eickrono-interno
+  postgres_dev:
+    external: true
+    name: eickrono_postgres_default
 
 volumes:
   identidade_avatar_dev:

@@ -1,74 +1,71 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoCredenciaisSociaisNativas;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "identidade.social.credenciais")
-public class CredenciaisSociaisNativasProperties {
+public record CredenciaisSociaisNativasProperties(Duration timeout, Google google, Apple apple)
+        implements ConfiguracaoCredenciaisSociaisNativas {
 
-    private Duration timeout = Duration.ofSeconds(5);
-    private final Google google = new Google();
-    private final Apple apple = new Apple();
+    private static final Duration TIMEOUT_PADRAO = Duration.ofSeconds(5);
 
+    public CredenciaisSociaisNativasProperties {
+        timeout = timeout == null ? TIMEOUT_PADRAO : timeout;
+        google = google == null ? new Google(null) : google;
+        apple = apple == null ? new Apple(null, null, null) : apple;
+    }
+
+    @Override
     public Duration getTimeout() {
         return timeout;
     }
 
-    public void setTimeout(final Duration timeout) {
-        this.timeout = timeout;
-    }
-
+    @Override
     public Google getGoogle() {
         return google;
     }
 
+    @Override
     public Apple getApple() {
         return apple;
     }
 
-    public static final class Google {
+    public record Google(String userInfoUrl) implements ConfiguracaoCredenciaisSociaisNativas.Google {
 
-        private String userInfoUrl = "https://www.googleapis.com/oauth2/v3/userinfo";
+        public Google {
+            userInfoUrl = userInfoUrl == null ? "https://www.googleapis.com/oauth2/v3/userinfo" : userInfoUrl;
+        }
 
+        @Override
         public String getUserInfoUrl() {
             return userInfoUrl;
         }
-
-        public void setUserInfoUrl(final String userInfoUrl) {
-            this.userInfoUrl = userInfoUrl;
-        }
     }
 
-    public static final class Apple {
+    public record Apple(String issuer, String jwkSetUri, List<String> audiences)
+            implements ConfiguracaoCredenciaisSociaisNativas.Apple {
 
-        private String issuer = "https://appleid.apple.com";
-        private String jwkSetUri = "https://appleid.apple.com/auth/keys";
-        private List<String> audiences = new ArrayList<>();
+        public Apple {
+            issuer = issuer == null ? "https://appleid.apple.com" : issuer;
+            jwkSetUri = jwkSetUri == null ? "https://appleid.apple.com/auth/keys" : jwkSetUri;
+            audiences = audiences == null ? List.of() : List.copyOf(audiences);
+        }
 
+        @Override
         public String getIssuer() {
             return issuer;
         }
 
-        public void setIssuer(final String issuer) {
-            this.issuer = issuer;
-        }
-
+        @Override
         public String getJwkSetUri() {
             return jwkSetUri;
         }
 
-        public void setJwkSetUri(final String jwkSetUri) {
-            this.jwkSetUri = jwkSetUri;
-        }
-
+        @Override
         public List<String> getAudiences() {
             return audiences;
-        }
-
-        public void setAudiences(final List<String> audiences) {
-            this.audiences = audiences == null ? new ArrayList<>() : new ArrayList<>(audiences);
         }
     }
 }

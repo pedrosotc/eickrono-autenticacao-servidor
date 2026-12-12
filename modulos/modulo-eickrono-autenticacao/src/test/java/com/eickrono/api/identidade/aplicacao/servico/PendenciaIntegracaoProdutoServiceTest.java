@@ -6,9 +6,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaIntegracaoProdutoException;
-import com.eickrono.api.identidade.aplicacao.modelo.ControleIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.PendenciaIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.ParametrosPersistidosSchedulerIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.ControleIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.PendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.ParametrosPersistidosSchedulerIntegracaoProduto;
 import com.eickrono.api.identidade.aplicacao.modelo.ResultadoEntregaIntegracaoProduto;
 import com.eickrono.api.identidade.dominio.repositorio.PendenciaIntegracaoProdutoRepositorio;
 import com.eickrono.api.identidade.infraestrutura.configuracao.SchedulerIntegracaoProdutoProperties;

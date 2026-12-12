@@ -105,7 +105,7 @@ Observações importantes do fluxo canônico:
 - o login público já emite o `X-Device-Token` quando o backend aprova o aparelho;
 - o app não usa mais tela dedicada de registro de dispositivo no fluxo principal;
 - se o backend exigir nova validação de contato, o app deve reutilizar a tela já existente de verificação;
-- em `docker compose`, a própria API de identidade precisa apontar o Keycloak interno para `http://eickrono-keycloak:8080`, não para `localhost`;
+- em `docker compose`, a própria API de identidade precisa apontar o Keycloak interno para `https://eickrono-keycloak:8443`, não para `localhost`;
 - a derivação da senha efetiva no servidor de autorização usa apenas `pepper + createdTimestamp` do usuário no Keycloak, e não mais `data_nascimento`.
 - em `dev` e `stg`, o `docker compose` já inclui um SMTP de teste (`MailHog`) publicado no host local, mas o `dev` pode ser sobrescrito para SMTP real via `.env`.
 - quando `IDENTIDADE_CADASTRO_EMAIL_FORNECEDOR=smtp`, o envio passa a usar `JavaMailSender` com as propriedades `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` e derivados.
@@ -231,6 +231,7 @@ Observações:
 - as aplicações continuam usando seus próprios usuários técnicos configurados em `infraestrutura/dev/.env`;
 - no `docker compose` local, a separação por serviço usa:
   - `KEYCLOAK_POSTGRES_*`
+  - `AUTENTICACAO_POSTGRES_*`
   - `IDENTIDADE_POSTGRES_*`
   - `CONTAS_POSTGRES_*`
 
@@ -243,6 +244,7 @@ staging e deve continuar separado do `hml` local.
 Bancos usados pelo compose de `stg`:
 
 - `keycloak_stg`
+- `eickrono_autenticacao_stg`
 - `eickrono_identidade_stg`
 - `eickrono_contas_stg`
 
@@ -259,6 +261,7 @@ Credenciais de acesso manual ao mesmo PostgreSQL compartilhado:
 - **Usuário:** `adm`
 - **Senha:** `AdmDev2026!`
 - **JDBC URL do Keycloak em stg:** `jdbc:postgresql://localhost:5432/keycloak_stg`
+- **JDBC URL da autenticação em stg:** `jdbc:postgresql://localhost:5432/eickrono_autenticacao_stg`, Flyway em `autenticacao` e JPA em `public`
 - **JDBC URL da identidade em stg:** `jdbc:postgresql://localhost:5432/eickrono_identidade_stg`
 - **JDBC URL de contas em stg:** `jdbc:postgresql://localhost:5432/eickrono_contas_stg`
 
@@ -266,10 +269,11 @@ Observações da execução do profile `stg` via Docker:
 
 - a malha interna `api-identidade <-> thimisu` e `eickrono-keycloak -> api-identidade` já usa `mTLS`;
 - o `api-contas-eickrono` continua fora dessa malha no `docker-compose` atual;
-- localmente, as APIs de identidade e contas usam `ddl-auto=update` para complementar tabelas ainda não cobertas pelas migrations atuais;
+- a API de autenticação usa `ddl-auto=validate`; toda correção de schema deve passar pelo Flyway;
 - o objetivo dessa execução é testar o fluxo real de login sem dividir estado com o `dev`.
 - no `docker compose` de `stg`, a separação por serviço usa:
   - `KEYCLOAK_POSTGRES_*`
+  - `AUTENTICACAO_POSTGRES_*`
   - `IDENTIDADE_POSTGRES_*`
   - `CONTAS_POSTGRES_*`
 - detalhes de portas, stores e geração de certificados estão em `guia-mtls.md`.
@@ -306,7 +310,7 @@ Simulacoes do `hml`:
 
 - e-mail via MailHog;
 - storage de avatar em modo local, no volume Docker `identidade_avatar_hml`,
-  com leitura publica em `http://localhost:19084/identidade/avatares/publicos`;
+  com leitura publica em `https://localhost:19084/identidade/avatares/publicos`;
 - validacao oficial de atestacao desligada, com validacao local permitida;
 - realm local `hml-realm.json`;
 - provedores sociais com placeholders quando nao houver credencial local.
@@ -315,7 +319,7 @@ Comandos principais:
 
 ```bash
 cd infraestrutura/hml
-./certificados/gerar_certificados.sh
+./certificados/gerar_certificados.sh 825 192.168.0.49
 docker compose up -d --build
 ```
 
@@ -326,16 +330,16 @@ Endereços por API:
 - API autenticacao `dev`: `http://127.0.0.1:8081/swagger-ui/index.html`
 - API autenticacao `dev` OpenAPI: `http://127.0.0.1:8081/v3/api-docs`
 - API publica de avatares `dev`: `http://localhost:8084/identidade/avatares/publicos`
-- API autenticacao `hml`: `http://localhost:19081/swagger-ui/index.html`
-- API autenticacao `hml` OpenAPI: `http://localhost:19081/v3/api-docs`
-- API identidade `stg`: `http://localhost:18081/swagger-ui/index.html`
-- API identidade `stg` OpenAPI: `http://localhost:18081/v3/api-docs`
+- API autenticacao `hml`: `https://localhost:19081/swagger-ui/index.html`
+- API autenticacao `hml` OpenAPI: `https://localhost:19081/v3/api-docs`
+- API identidade `stg`: `https://localhost:18081/swagger-ui/index.html`
+- API identidade `stg` OpenAPI: `https://localhost:18081/v3/api-docs`
 - API contas `dev`: `http://localhost:8082/swagger-ui/index.html`
 - API contas `dev` OpenAPI: `http://localhost:8082/v3/api-docs`
-- API contas `hml`: `http://localhost:19082/swagger-ui/index.html`
-- API contas `hml` OpenAPI: `http://localhost:19082/v3/api-docs`
-- API contas `stg`: `http://localhost:18082/swagger-ui/index.html`
-- API contas `stg` OpenAPI: `http://localhost:18082/v3/api-docs`
+- API contas `hml`: `https://localhost:19082/swagger-ui/index.html`
+- API contas `hml` OpenAPI: `https://localhost:19082/v3/api-docs`
+- API contas `stg`: `https://localhost:18082/swagger-ui/index.html`
+- API contas `stg` OpenAPI: `https://localhost:18082/v3/api-docs`
 
 Proteção por ambiente:
 
@@ -368,6 +372,7 @@ Proteção por ambiente:
 - os testes **não** reutilizam host/porta do `docker compose`; o container de teste continua sendo criado pelo Testcontainers.
 - o `docker compose` de `dev/hml/stg` agora usa variáveis separadas por serviço:
   - `KEYCLOAK_POSTGRES_*`
+  - `AUTENTICACAO_POSTGRES_*`
   - `IDENTIDADE_POSTGRES_*`
   - `CONTAS_POSTGRES_*`
 - os testes de integração podem reaproveitar defaults genéricos do ambiente quando eles existirem fora do `docker compose`, mas não dependem mais dessas chaves da stack local.
@@ -633,6 +638,11 @@ Variáveis de ambiente relevantes para reproduzir esse fluxo:
 
 - `EICKRONO_AUTENTICACAO_API_BASE_URL`
 - `EICKRONO_INTERNAL_SECRET`
+- `IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_CLIENT_SECRET`
+- `IDENTIDADE_DEVICE_TOKEN_SECRET`
+- `IDENTIDADE_CODIGO_TOKEN_SECRET`
+Esses segredos devem ser fornecidos pelo ambiente; a configuracao nao inclui valores padrao de desenvolvimento.
+
 - `EICKRONO_AUTENTICACAO_TIMEOUT_MS`
 - `IDENTIDADE_DEVICE_TOKEN_VALIDADE_HORAS`, com valor padrão `720` para manter
   a sessão do dispositivo por 30 dias e renovar essa janela a cada refresh

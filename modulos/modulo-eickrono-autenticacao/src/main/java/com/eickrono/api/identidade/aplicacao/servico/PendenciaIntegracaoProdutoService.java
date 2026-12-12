@@ -1,30 +1,28 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaIntegracaoProdutoException;
-import com.eickrono.api.identidade.aplicacao.modelo.ControleIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.ControleIntegracaoProduto;
 import com.eickrono.api.identidade.aplicacao.modelo.ParametrosOperacionaisSchedulerIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.ParametrosPersistidosSchedulerIntegracaoProduto;
-import com.eickrono.api.identidade.aplicacao.modelo.PendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.ParametrosPersistidosSchedulerIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.PendenciaIntegracaoProduto;
 import com.eickrono.api.identidade.aplicacao.modelo.ResultadoEntregaIntegracaoProduto;
 import com.eickrono.api.identidade.dominio.repositorio.PendenciaIntegracaoProdutoRepositorio;
-import com.eickrono.api.identidade.infraestrutura.configuracao.SchedulerIntegracaoProdutoProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoSchedulerIntegracaoProduto;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
-import org.springframework.stereotype.Service;
 
-@Service
 public class PendenciaIntegracaoProdutoService {
 
     private final PendenciaIntegracaoProdutoRepositorio repositorio;
-    private final SchedulerIntegracaoProdutoProperties properties;
+    private final ConfiguracaoSchedulerIntegracaoProduto properties;
     private final SondagemOperacionalProdutoService sondagemOperacionalProdutoService;
     private final ExecutorPendenciaIntegracaoProdutoService executorPendenciaIntegracaoProdutoService;
     private final Clock clock;
 
     public PendenciaIntegracaoProdutoService(final PendenciaIntegracaoProdutoRepositorio repositorio,
-                                             final SchedulerIntegracaoProdutoProperties properties,
+                                             final ConfiguracaoSchedulerIntegracaoProduto properties,
                                              final SondagemOperacionalProdutoService sondagemOperacionalProdutoService,
                                              final ExecutorPendenciaIntegracaoProdutoService executorPendenciaIntegracaoProdutoService,
                                              final Clock clock) {

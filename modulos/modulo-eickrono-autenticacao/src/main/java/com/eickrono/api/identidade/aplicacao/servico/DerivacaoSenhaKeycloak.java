@@ -1,7 +1,6 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import java.util.Objects;
-import org.springframework.util.StringUtils;
 
 public final class DerivacaoSenhaKeycloak {
 
@@ -9,7 +8,7 @@ public final class DerivacaoSenhaKeycloak {
     }
 
     public static String derivar(final String senhaPura, final long createdTimestamp, final String pepper) {
-        if (!StringUtils.hasText(pepper)) {
+        if (pepper == null || pepper.trim().isEmpty()) {
             throw new IllegalStateException("EICKRONO_PASSWORD_PEPPER é obrigatório para derivar a senha.");
         }
         if (createdTimestamp <= 0L) {

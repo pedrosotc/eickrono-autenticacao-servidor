@@ -4,16 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
+import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeAutenticada;
 import com.eickrono.api.identidade.dominio.modelo.PerfilIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.FormaAcessoRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.PerfilIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.PessoaRepositorioPortaSaida;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,29 @@ class ProvisionamentoIdentidadeServiceTest {
     private long proximoIdFormaAcesso = 1L;
 
     private ProvisionamentoIdentidadeService service;
+
+    @Test
+    @DisplayName("deve mapear reivindicações autenticadas para o modelo da aplicação")
+    void deveConverterReivindicacoesEmIdentidadeAutenticada() {
+        IdentidadeAutenticada identidade = IdentidadeAutenticada.desdeReivindicacoes(
+                "sub-123",
+                Map.of(
+                        "email", "teste@eickrono.com",
+                        "preferred_username", "Pessoa Teste",
+                        "perfis", Arrays.asList("CLIENTE", null, 7),
+                        "papeis", "ROLE_cliente"));
+
+        assertThat(identidade.sub()).isEqualTo("sub-123");
+        assertThat(identidade.email()).isEqualTo("teste@eickrono.com");
+        assertThat(identidade.nome()).isEqualTo("Pessoa Teste");
+        assertThat(identidade.perfis()).containsExactly("CLIENTE", "7");
+        assertThat(identidade.papeis()).containsExactly("ROLE_cliente");
+        assertThatThrownBy(() -> identidade.perfis().add("ADMIN"))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> IdentidadeAutenticada.desdeReivindicacoes("sub-123", Map.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("JWT não contém e-mail para provisionamento");
+    }
 
     private void inicializarServico() {
         pessoasPorSub.clear();
@@ -118,10 +143,10 @@ class ProvisionamentoIdentidadeServiceTest {
         assertThat(formasAcesso).hasSize(1);
     }
 
-    private PessoaRepositorio pessoaRepositorio() {
-        return (PessoaRepositorio) Proxy.newProxyInstance(
-                PessoaRepositorio.class.getClassLoader(),
-                new Class<?>[] {PessoaRepositorio.class},
+    private PessoaRepositorioPortaSaida pessoaRepositorio() {
+        return (PessoaRepositorioPortaSaida) Proxy.newProxyInstance(
+                PessoaRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {PessoaRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "findBySub" -> Optional.ofNullable(pessoasPorSub.get((String) Objects.requireNonNull(args)[0]));
                     case "save" -> salvarPessoaLocal((Pessoa) Objects.requireNonNull(args)[0]);
@@ -132,10 +157,10 @@ class ProvisionamentoIdentidadeServiceTest {
                 });
     }
 
-    private FormaAcessoRepositorio formaAcessoRepositorio() {
-        return (FormaAcessoRepositorio) Proxy.newProxyInstance(
-                FormaAcessoRepositorio.class.getClassLoader(),
-                new Class<?>[] {FormaAcessoRepositorio.class},
+    private FormaAcessoRepositorioPortaSaida formaAcessoRepositorio() {
+        return (FormaAcessoRepositorioPortaSaida) Proxy.newProxyInstance(
+                FormaAcessoRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {FormaAcessoRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "findByTipoAndProvedorAndIdentificador" -> localizarFormaPorChave(args);
                     case "findByPessoaAndTipoAndPrincipalTrue" -> localizarFormaPrincipal(args);
@@ -148,13 +173,13 @@ class ProvisionamentoIdentidadeServiceTest {
                 });
     }
 
-    private PerfilIdentidadeRepositorio perfilIdentidadeRepositorio() {
-        return (PerfilIdentidadeRepositorio) Proxy.newProxyInstance(
-                PerfilIdentidadeRepositorio.class.getClassLoader(),
-                new Class<?>[] {PerfilIdentidadeRepositorio.class},
+    private PerfilIdentidadeRepositorioPortaSaida perfilIdentidadeRepositorio() {
+        return (PerfilIdentidadeRepositorioPortaSaida) Proxy.newProxyInstance(
+                PerfilIdentidadeRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {PerfilIdentidadeRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "findBySub" -> Optional.ofNullable(perfisPorSub.get((String) Objects.requireNonNull(args)[0]));
-                    case "save" -> salvarPerfilLocal((PerfilIdentidade) Objects.requireNonNull(args)[0]);
+                    case "buscarPorSub" -> Optional.ofNullable(perfisPorSub.get((String) Objects.requireNonNull(args)[0]));
+                    case "salvar" -> salvarPerfilLocal((PerfilIdentidade) Objects.requireNonNull(args)[0]);
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     case "toString" -> "PerfilIdentidadeRepositorioFake";

@@ -5,6 +5,11 @@
 > Este documento descreve a jornada funcional e tecnica do TOTP na superficie
 > publicada.
 >
+> **Aviso de segurança:** os diagramas de login abaixo usam o fluxo legado
+> `grant_type=password` (ROPC), que não deve ser usado em novos fluxos. Eles não
+> são uma especificação implementável para produção. Refazer esses diagramas
+> com Authorization Code + PKCE é parte da migração registrada em `TODO.md`.
+>
 > Ele nao detalha ownership interno de `Pessoa`, `PerfilSistema` ou separacao
 > entre servicos alem do necessario para o fluxo de segundo fator.
 

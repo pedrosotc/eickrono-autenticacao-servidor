@@ -1,26 +1,22 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
-import com.eickrono.api.identidade.apresentacao.dto.VinculoOrganizacionalDto;
-import com.eickrono.api.identidade.apresentacao.dto.VinculosOrganizacionaisDto;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculoOrganizacionalResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.VinculosOrganizacionaisResultado;
 import com.eickrono.api.identidade.dominio.modelo.VinculoOrganizacional;
-import com.eickrono.api.identidade.dominio.repositorio.VinculoOrganizacionalRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.VinculoOrganizacionalRepositorioPortaSaida;
 import java.util.List;
 import java.util.Objects;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Serviço para leitura dos vínculos organizacionais do usuário autenticado.
  */
-@Service
 public class VinculoOrganizacionalService {
 
-    private final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio;
+    private final VinculoOrganizacionalRepositorioPortaSaida vinculoOrganizacionalRepositorio;
     private final ResolvedorContextoAutenticacaoService resolvedorContextoAutenticacaoService;
 
-    public VinculoOrganizacionalService(final VinculoOrganizacionalRepositorio vinculoOrganizacionalRepositorio,
+    public VinculoOrganizacionalService(final VinculoOrganizacionalRepositorioPortaSaida vinculoOrganizacionalRepositorio,
                                         final ResolvedorContextoAutenticacaoService resolvedorContextoAutenticacaoService) {
         this.vinculoOrganizacionalRepositorio = Objects.requireNonNull(
                 vinculoOrganizacionalRepositorio,
@@ -32,21 +28,20 @@ public class VinculoOrganizacionalService {
         );
     }
 
-    @Transactional(readOnly = true)
-    public VinculosOrganizacionaisDto listar(final Jwt jwt) {
-        String sub = Objects.requireNonNull(jwt, "jwt é obrigatório").getSubject();
-        List<VinculoOrganizacionalDto> vinculos = resolvedorContextoAutenticacaoService.buscarPorSubPublico(sub)
+    public VinculosOrganizacionaisResultado listar(final String sub) {
+        Objects.requireNonNull(sub, "sub é obrigatório");
+        List<VinculoOrganizacionalResultado> vinculos = resolvedorContextoAutenticacaoService.buscarPorSubPublico(sub)
                 .map(ContextoPessoaPerfilSistema::perfilSistemaId)
-                .map(vinculoOrganizacionalRepositorio::findAllByPerfilSistemaIdOrderByCriadoEmAsc)
+                .map(vinculoOrganizacionalRepositorio::listarPorPerfilSistemaIdOrdenadoPorCriacao)
                 .stream()
                 .flatMap(List::stream)
                 .map(this::montarItem)
                 .toList();
-        return new VinculosOrganizacionaisDto(vinculos);
+        return new VinculosOrganizacionaisResultado(vinculos);
     }
 
-    private VinculoOrganizacionalDto montarItem(final VinculoOrganizacional vinculo) {
-        return new VinculoOrganizacionalDto(
+    private VinculoOrganizacionalResultado montarItem(final VinculoOrganizacional vinculo) {
+        return new VinculoOrganizacionalResultado(
                 vinculo.getOrganizacaoId(),
                 vinculo.getNomeOrganizacao(),
                 vinculo.getConviteCodigo(),

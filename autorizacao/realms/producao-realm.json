@@ -269,6 +269,72 @@
         "display.on.consent.screen": "true",
         "consent.screen.text": "Permite leitura das contas"
       }
+    },
+    {
+      "name": "pagamentos:operar",
+      "description": "Autoriza o serviço Thimisu a operar a API de Pagamentos.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:entitlement:identificadores:emitir",
+      "description": "Autoriza o backend THIMISU a emitir identificadores opacos de conta para compras de lojas móveis.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:loja:compras:conferir",
+      "description": "Autoriza o backend THIMISU a conferir compras de loja e validar o vínculo da conta autenticada.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "roles": {
@@ -614,7 +680,10 @@
         "address",
         "phone",
         "offline_access",
-        "microprofile-jwt"
+        "microprofile-jwt",
+        "pagamentos:operar",
+        "pagamentos:entitlement:identificadores:emitir",
+        "pagamentos:loja:compras:conferir"
       ],
       "defaultClientScopes": [
         "web-origins",
@@ -650,6 +719,17 @@
             "id.token.claim": "false",
             "access.token.claim": "true"
           }
+        },
+        {
+          "name": "aud-api-identidade-eickrono",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "api-identidade-eickrono",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
         }
       ],
       "optionalClientScopes": [
@@ -666,6 +746,36 @@
         "email"
       ],
       "secret": "${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_INTERNO_SECRET}"
+    },
+    {
+      "clientId": "eickrono-autenticacao-admin",
+      "name": "Administracao limitada da API de Autenticacao",
+      "description": "Cliente servidor-servidor exclusivo para operações administrativas limitadas ao realm Eickrono.",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_ADMIN_SECRET}"
     },
     {
       "clientId": "eickrono-keycloak",
@@ -771,6 +881,20 @@
         "email"
       ],
       "secret": "CHANGE_ME"
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-eickrono-autenticacao-admin",
+      "enabled": true,
+      "serviceAccountClientId": "eickrono-autenticacao-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "query-users",
+          "view-users"
+        ]
+      }
     }
   ]
 }

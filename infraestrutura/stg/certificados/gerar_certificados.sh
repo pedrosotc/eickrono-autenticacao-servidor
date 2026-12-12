@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 DIAS_VALIDOS=${1:-825}
 SENHA_KEYSTORE=${MTLS_KEYSTORE_SENHA:-senhaBackchannelStg}
 SENHA_TRUSTSTORE=${MTLS_TRUSTSTORE_SENHA:-senhaBackchannelStg}
+
+JAVA_HOME_RESOLVIDO="${JAVA_HOME:-$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^[[:space:]]*java.home = //p' | head -n 1)}"
+CACERTS="${JAVA_HOME_RESOLVIDO}/lib/security/cacerts"
+if [[ ! -r "${CACERTS}" ]]; then
+  echo "Não foi possível localizar o truststore público do Java em ${CACERTS}." >&2
+  exit 1
+fi
 
 DIR_ATUAL=$(cd "$(dirname "$0")" && pwd)
 cd "${DIR_ATUAL}"
@@ -29,6 +37,7 @@ ARQUIVOS_GERADOS=(
   eickrono-keycloak.csr
   eickrono-keycloak.crt
   eickrono-keycloak.p12
+  runtime-truststore.p12
 )
 
 rm -f "${ARQUIVOS_GERADOS[@]}"
@@ -104,7 +113,7 @@ gerar_certificado \
 gerar_certificado \
   "api-identidade-eickrono" \
   "api-identidade-eickrono" \
-  "DNS:api-identidade-eickrono,DNS:id-stg-interno,DNS:id-stg-interno.stg.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
+  "DNS:api-identidade-eickrono,DNS:identidade-servidor,DNS:id-stg-interno,DNS:id-stg-interno.stg.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
   "serverAuth,clientAuth"
 
 gerar_certificado \
@@ -117,7 +126,7 @@ gerar_certificado \
   "eickrono-keycloak" \
   "eickrono-keycloak" \
   "DNS:eickrono-keycloak,DNS:auth-stg-interno,DNS:auth-stg-interno.stg.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
-  "clientAuth"
+  "serverAuth,clientAuth"
 
 keytool -importcert -noprompt \
   -alias eickrono-backchannel-ca \
@@ -126,7 +135,22 @@ keytool -importcert -noprompt \
   -storetype PKCS12 \
   -storepass "${SENHA_TRUSTSTORE}"
 
+keytool -importkeystore -noprompt \
+  -srckeystore "${CACERTS}" \
+  -srcstorepass changeit \
+  -destkeystore runtime-truststore.p12 \
+  -deststoretype PKCS12 \
+  -deststorepass "${SENHA_TRUSTSTORE}" >/dev/null
+
+keytool -importcert -noprompt \
+  -alias eickrono-backchannel-ca \
+  -file backchannel-ca.crt \
+  -keystore runtime-truststore.p12 \
+  -storetype PKCS12 \
+  -storepass "${SENHA_TRUSTSTORE}"
+
 echo "Certificados e truststore do backchannel gerados em ${DIR_ATUAL}"
+echo "runtime-truststore.p12 mantém as CAs públicas do Java e adiciona a CA STG para conexões HTTPS de saída."
 echo "Se a stack local ja estiver em execucao, recrie os containers que usam mTLS para recarregar keystore/truststore."
 echo "Exemplos:"
 echo "  cd /Users/thiago/Desenvolvedor/flutter/eickrono-autenticacao-servidor/infraestrutura/stg && docker compose up -d --force-recreate eickrono-autenticacao identidade-servidor eickrono-keycloak"

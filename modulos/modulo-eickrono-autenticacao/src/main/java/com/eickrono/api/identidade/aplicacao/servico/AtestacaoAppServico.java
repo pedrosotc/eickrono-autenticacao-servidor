@@ -1,5 +1,7 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.AtestarAplicativoPortaEntrada;
 import com.eickrono.api.identidade.aplicacao.excecao.AtestacaoAppInvalidaException;
 import com.eickrono.api.identidade.aplicacao.modelo.ComprovanteAtestacaoAppEntrada;
 import com.eickrono.api.identidade.aplicacao.modelo.DesafioAtestacaoGerado;
@@ -10,9 +12,8 @@ import com.eickrono.api.identidade.aplicacao.modelo.ValidacaoOficialAtestacaoApp
 import com.eickrono.api.identidade.dominio.modelo.DesafioAtestacaoApp;
 import com.eickrono.api.identidade.dominio.modelo.OperacaoAtestacaoApp;
 import com.eickrono.api.identidade.dominio.modelo.PlataformaAtestacaoApp;
-import com.eickrono.api.identidade.dominio.repositorio.DesafioAtestacaoAppRepositorio;
-import com.eickrono.api.identidade.infraestrutura.configuracao.AtestacaoAppProperties;
-import jakarta.transaction.Transactional;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DesafioAtestacaoAppRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoAtestacaoApp;
 import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -20,41 +21,37 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 
 /**
  * Orquestra a emissão de desafios efêmeros e a validação local do comprovante antes da integração com os provedores.
  */
-@Service
-@Transactional
-public class AtestacaoAppServico {
+public class AtestacaoAppServico implements AtestarAplicativoPortaEntrada {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int TAMANHO_DESAFIO_BYTES = 32;
 
-    private final DesafioAtestacaoAppRepositorio desafioRepositorio;
-    private final AtestacaoAppProperties properties;
+    private final DesafioAtestacaoAppRepositorioPortaSaida desafioRepositorio;
+    private final ConfiguracaoAtestacaoApp properties;
     private final List<ValidadorOficialAtestacaoApp> validadoresOficiais;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService;
 
-    @Autowired
-    public AtestacaoAppServico(final DesafioAtestacaoAppRepositorio desafioRepositorio,
-                               final AtestacaoAppProperties properties,
+    public AtestacaoAppServico(final DesafioAtestacaoAppRepositorioPortaSaida desafioRepositorio,
+                               final ConfiguracaoAtestacaoApp properties,
                                final List<ValidadorOficialAtestacaoApp> validadoresOficiais,
-                               final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService) {
+                               final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService) {
         this.desafioRepositorio = Objects.requireNonNull(desafioRepositorio, "desafioRepositorio é obrigatório");
         this.properties = Objects.requireNonNull(properties, "properties é obrigatório");
         this.validadoresOficiais = List.copyOf(Objects.requireNonNull(validadoresOficiais, "validadoresOficiais é obrigatório"));
         this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
     }
 
-    public AtestacaoAppServico(final DesafioAtestacaoAppRepositorio desafioRepositorio,
-                               final AtestacaoAppProperties properties,
+    public AtestacaoAppServico(final DesafioAtestacaoAppRepositorioPortaSaida desafioRepositorio,
+                               final ConfiguracaoAtestacaoApp properties,
                                final List<ValidadorOficialAtestacaoApp> validadoresOficiais) {
         this(desafioRepositorio, properties, validadoresOficiais, null);
     }
 
+    @Override
     public DesafioAtestacaoGerado gerarDesafio(final OperacaoAtestacaoApp operacao,
                                                final PlataformaAtestacaoApp plataforma,
                                                final String usuarioSub,
@@ -71,7 +68,7 @@ public class AtestacaoAppServico {
         String identificadorDesafio = UUID.randomUUID().toString();
         String desafioBase64 = gerarDesafioBase64();
 
-        DesafioAtestacaoApp desafio = desafioRepositorio.save(new DesafioAtestacaoApp(
+        DesafioAtestacaoApp desafio = desafioRepositorio.registrar(new DesafioAtestacaoApp(
                 identificadorDesafio,
                 desafioBase64,
                 operacao,
@@ -102,7 +99,7 @@ public class AtestacaoAppServico {
         Objects.requireNonNull(comprovante, "comprovante é obrigatório");
         validarCamposObrigatorios(comprovante);
 
-        DesafioAtestacaoApp desafio = desafioRepositorio.findByIdentificadorDesafio(comprovante.identificadorDesafio())
+        DesafioAtestacaoApp desafio = desafioRepositorio.buscarPorIdentificadorDesafio(comprovante.identificadorDesafio())
                 .orElseThrow(() -> new AtestacaoAppInvalidaException(
                         "desafio_nao_encontrado",
                         "Nenhum desafio de atestação foi encontrado para o identificador informado."
@@ -158,6 +155,7 @@ public class AtestacaoAppServico {
         );
     }
 
+    @Override
     public ValidacaoAtestacaoAppConcluida validarComprovante(final ComprovanteAtestacaoAppEntrada comprovante) {
         ValidacaoLocalAtestacaoAppResultado validacaoLocal = validarComprovanteLocal(comprovante);
         ValidadorOficialAtestacaoApp validador = validadoresOficiais.stream()
@@ -194,12 +192,13 @@ public class AtestacaoAppServico {
     }
 
     public void marcarDesafioComoConsumido(final String identificadorDesafio) {
-        DesafioAtestacaoApp desafio = desafioRepositorio.findByIdentificadorDesafio(identificadorDesafio)
+        DesafioAtestacaoApp desafio = desafioRepositorio.buscarPorIdentificadorDesafio(identificadorDesafio)
                 .orElseThrow(() -> new AtestacaoAppInvalidaException(
                         "desafio_nao_encontrado",
                 "Nenhum desafio de atestação foi encontrado para o identificador informado."
                 ));
         desafio.marcarConsumido(OffsetDateTime.now(ZoneOffset.UTC));
+        desafioRepositorio.atualizar(desafio);
         sincronizarDesafioSeConfigurado(desafio);
     }
 

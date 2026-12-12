@@ -17,7 +17,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ssXXX</maven.build.timestamp.format>
-        <keycloak.version>26.5.5</keycloak.version>
+        <keycloak.version>26.8.0</keycloak.version>
         <junit-jupiter.version>5.10.2</junit-jupiter.version>
         <checkstyle.version>10.14.2</checkstyle.version>
         <spotbugs.version>4.9.0.0</spotbugs.version>
@@ -46,6 +46,12 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>${junit-jupiter.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.eickrono</groupId>
+            <artifactId>eickrono-arquitetura-clean</artifactId>
+            <version>1.0.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -90,8 +96,8 @@
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>3.3.1</version>
                 <configuration>
-                    <configLocation>../../config/checkstyle/checkstyle.xml</configLocation>
-                    <encoding>${project.build.sourceEncoding}</encoding>
+                    <configLocation>com/eickrono/arquitetura/qualidade/checkstyle.xml</configLocation>
+                    <inputEncoding>${project.build.sourceEncoding}</inputEncoding>
                     <consoleOutput>true</consoleOutput>
                     <failsOnError>true</failsOnError>
                 </configuration>
@@ -100,6 +106,11 @@
                         <groupId>com.puppycrawl.tools</groupId>
                         <artifactId>checkstyle</artifactId>
                         <version>${checkstyle.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>com.eickrono</groupId>
+                        <artifactId>eickrono-arquitetura-clean-qualidade-config</artifactId>
+                        <version>1.0.0-SNAPSHOT</version>
                     </dependency>
                 </dependencies>
                 <executions>
@@ -119,8 +130,15 @@
                 <configuration>
                     <effort>max</effort>
                     <threshold>Low</threshold>
-                    <excludeFilterFile>${project.basedir}/../../config/spotbugs/exclude.xml</excludeFilterFile>
+                    <excludeFilterFile>com/eickrono/arquitetura/qualidade/spotbugs-exclude.xml</excludeFilterFile>
                 </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.eickrono</groupId>
+                        <artifactId>eickrono-arquitetura-clean-qualidade-config</artifactId>
+                        <version>1.0.0-SNAPSHOT</version>
+                    </dependency>
+                </dependencies>
                 <executions>
                     <execution>
                         <id>analise-spotbugs</id>

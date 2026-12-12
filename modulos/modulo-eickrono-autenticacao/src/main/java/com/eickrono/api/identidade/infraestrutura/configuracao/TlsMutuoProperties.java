@@ -1,5 +1,6 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoMtlsBackchannel;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -10,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "seguranca.mtls")
-public class TlsMutuoProperties {
+public class TlsMutuoProperties implements ConfiguracaoMtlsBackchannel {
 
     private final boolean habilitado;
     private final int portaInterna;

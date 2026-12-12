@@ -1,31 +1,42 @@
+server:
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+    client-auth: none
+    key-store: ${SERVER_SSL_KEY_STORE:file:/certificados/eickrono-autenticacao.p12}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:${MTLS_KEYSTORE_SENHA}}
+
 spring:
   config:
     activate:
       on-profile: hml
   datasource:
     url: jdbc:postgresql://localhost:5432/eickrono_autenticacao_hml
-    username: eickrono_hml
-    password: senhaSuperSeguraHml
+    username: ${AUTENTICACAO_POSTGRES_USER}
+    password: ${AUTENTICACAO_POSTGRES_PASSWORD}
   jpa:
     properties:
       hibernate:
         default_schema: autenticacao_hml
   flyway:
     schemas: autenticacao_hml
+    locations: classpath:db/migration-legado,classpath:db/migration-comum
+    placeholders:
+      schemaLegado: autenticacao_hml
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://127.0.0.1:19080/realms/eickrono
-          jwk-set-uri: http://127.0.0.1:19080/realms/eickrono/protocol/openid-connect/certs
+          issuer-uri: https://127.0.0.1:19080/realms/eickrono
+          jwk-set-uri: https://localhost:19080/realms/eickrono/protocol/openid-connect/certs
 
 seguranca:
   mtls:
     habilitado: true
     keystore-arquivo: classpath:certificados/hml-servidor.p12
-    keystore-senha: senhaCertificadoHml
+    keystore-senha: ${SEGURANCA_MTLS_KEYSTORE_SENHA}
     truststore-arquivo: classpath:certificados/hml-truststore.p12
-    truststore-senha: senhaTruststoreHml
+    truststore-senha: ${SEGURANCA_MTLS_TRUSTSTORE_SENHA}
   cors:
     origens-permitidas:
       - http://localhost:3000
@@ -33,15 +44,15 @@ seguranca:
 documentacao:
   swagger:
     usuario: swagger
-    senha: swagger-hml
+    senha: ${DOCUMENTACAO_SWAGGER_AUTENTICACAO_SENHA}
     ips-permitidos:
       - "*"
 
 springdoc:
   api-docs:
-    enabled: true
+    enabled: false
   swagger-ui:
-    enabled: true
+    enabled: false
 
 logging:
   level:
@@ -61,12 +72,12 @@ identidade:
   cadastro:
     interna:
       keycloak:
-        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:http://localhost:19080}
+        url-base: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_URL_BASE:https://localhost:19080}
         realm: ${IDENTIDADE_CADASTRO_INTERNO_KEYCLOAK_REALM:eickrono}
   sessao:
     interna:
       keycloak:
-        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:http://localhost:19080}
+        url-base: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_URL_BASE:https://localhost:19080}
         realm: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_REALM:eickrono}
         client-id: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_CLIENT_ID:app-flutter-hml}
         scope: ${IDENTIDADE_SESSAO_INTERNA_KEYCLOAK_SCOPE:openid identidade:ler vinculos:ler vinculos:escrever offline_access}

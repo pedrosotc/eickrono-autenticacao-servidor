@@ -108,11 +108,11 @@ auth_kc_db_name="${AUTH_KC_DB_NAME:-keycloak_stg}"
 auth_kc_db_username="${AUTH_KC_DB_USERNAME:-eickrono_admin}"
 auth_kc_db_password_secret_arn="${AUTH_KC_DB_PASSWORD_SECRET_ARN:-$stg_shared_db_password_secret_arn}"
 
-identidade_db_host="${IDENTIDADE_DB_HOST:-$stg_shared_db_host}"
-identidade_db_port="${IDENTIDADE_DB_PORT:-$stg_shared_db_port}"
-identidade_db_name="${IDENTIDADE_DB_NAME:-eickrono_identidade_stg}"
-identidade_db_username="${IDENTIDADE_DB_USERNAME:-eickrono_admin}"
-identidade_db_password_secret_arn="${IDENTIDADE_DB_PASSWORD_SECRET_ARN:-$stg_shared_db_password_secret_arn}"
+autenticacao_db_host="${AUTENTICACAO_DB_HOST:-$stg_shared_db_host}"
+autenticacao_db_port="${AUTENTICACAO_DB_PORT:-$stg_shared_db_port}"
+autenticacao_db_name="${AUTENTICACAO_DB_NAME:-eickrono_autenticacao_stg}"
+autenticacao_db_username="${AUTENTICACAO_DB_USERNAME:-eickrono_admin}"
+autenticacao_db_password_secret_arn="${AUTENTICACAO_DB_PASSWORD_SECRET_ARN:-$stg_shared_db_password_secret_arn}"
 
 thimisu_db_host="${THIMISU_DB_HOST:-$stg_shared_db_host}"
 thimisu_db_port="${THIMISU_DB_PORT:-$stg_shared_db_port}"
@@ -120,8 +120,9 @@ thimisu_db_name="${THIMISU_DB_NAME:-eickrono_thimisu_stg}"
 thimisu_db_username="${THIMISU_DB_USERNAME:-eickrono_admin}"
 thimisu_db_password_secret_arn="${THIMISU_DB_PASSWORD_SECRET_ARN:-$stg_shared_db_password_secret_arn}"
 
-identidade_db_url="jdbc:postgresql://${identidade_db_host}:${identidade_db_port}/${identidade_db_name}"
+autenticacao_db_url="jdbc:postgresql://${autenticacao_db_host}:${autenticacao_db_port}/${autenticacao_db_name}"
 thimisu_db_url="jdbc:postgresql://${thimisu_db_host}:${thimisu_db_port}/${thimisu_db_name}"
+documentacao_swagger_senha_secret_arn="${DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN:-}"
 
 case "$service_key" in
   auth)
@@ -139,6 +140,18 @@ case "$service_key" in
     exit 2
     ;;
 esac
+
+if [ "$service_key" = "identidade" ]; then
+  if [ -z "$documentacao_swagger_senha_secret_arn" ] && [ "$dry_run" != "true" ]; then
+    echo "DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN obrigatorio para o service identidade." >&2
+    exit 2
+  fi
+  if [ -n "$documentacao_swagger_senha_secret_arn" ] \
+      && ! [[ "$documentacao_swagger_senha_secret_arn" =~ ^arn:aws[^:]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$ ]]; then
+    echo "DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN deve ser um ARN do Secrets Manager." >&2
+    exit 2
+  fi
+fi
 
 if [ ! -f "$template" ]; then
   echo "template nao encontrado: ${template}" >&2
@@ -163,12 +176,13 @@ jq \
   --arg auth_kc_db_name "$auth_kc_db_name" \
   --arg auth_kc_db_username "$auth_kc_db_username" \
   --arg auth_kc_db_password_secret_arn "$auth_kc_db_password_secret_arn" \
-  --arg identidade_db_url "$identidade_db_url" \
-  --arg identidade_db_username "$identidade_db_username" \
-  --arg identidade_db_password_secret_arn "$identidade_db_password_secret_arn" \
+  --arg autenticacao_db_url "$autenticacao_db_url" \
+  --arg autenticacao_db_username "$autenticacao_db_username" \
+  --arg autenticacao_db_password_secret_arn "$autenticacao_db_password_secret_arn" \
   --arg thimisu_db_url "$thimisu_db_url" \
   --arg thimisu_db_username "$thimisu_db_username" \
-  --arg thimisu_db_password_secret_arn "$thimisu_db_password_secret_arn" '
+  --arg thimisu_db_password_secret_arn "$thimisu_db_password_secret_arn" \
+  --arg documentacao_swagger_senha_secret_arn "$documentacao_swagger_senha_secret_arn" '
   .containerDefinitions |= map(
     if .name == $container then
       .image = $image
@@ -184,10 +198,10 @@ jq \
           .value = $auth_kc_db_name
         elif .value == "__AUTH_KC_DB_USERNAME__" then
           .value = $auth_kc_db_username
-        elif .value == "__IDENTIDADE_DB_URL__" then
-          .value = $identidade_db_url
-        elif .value == "__IDENTIDADE_DB_USERNAME__" then
-          .value = $identidade_db_username
+        elif .value == "__AUTENTICACAO_DB_URL__" then
+          .value = $autenticacao_db_url
+        elif .value == "__AUTENTICACAO_DB_USERNAME__" then
+          .value = $autenticacao_db_username
         elif .value == "__THIMISU_DB_URL__" then
           .value = $thimisu_db_url
         elif .value == "__THIMISU_DB_USERNAME__" then
@@ -201,10 +215,12 @@ jq \
       .secrets |= map(
         if .valueFrom == "__AUTH_KC_DB_PASSWORD_SECRET_ARN__" then
           .valueFrom = $auth_kc_db_password_secret_arn
-        elif .valueFrom == "__IDENTIDADE_DB_PASSWORD_SECRET_ARN__" then
-          .valueFrom = $identidade_db_password_secret_arn
+        elif .valueFrom == "__AUTENTICACAO_DB_PASSWORD_SECRET_ARN__" then
+          .valueFrom = $autenticacao_db_password_secret_arn
         elif .valueFrom == "__THIMISU_DB_PASSWORD_SECRET_ARN__" then
           .valueFrom = $thimisu_db_password_secret_arn
+        elif .valueFrom == "__DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN__" then
+          .valueFrom = $documentacao_swagger_senha_secret_arn
         else
           .
         end
@@ -248,14 +264,15 @@ echo "DB_OVERRIDES_FILE=${db_overrides_file:-<none>}"
 echo "WAIT_FOR_STABLE=${wait_for_stable}"
 echo "AUTH_KC_DB_HOST=${auth_kc_db_host}"
 echo "AUTH_KC_DB_NAME=${auth_kc_db_name}"
-echo "AUTH_KC_DB_USERNAME=${auth_kc_db_username}"
-echo "AUTH_KC_DB_PASSWORD_SECRET_ARN=${auth_kc_db_password_secret_arn}"
-echo "IDENTIDADE_DB_URL=${identidade_db_url}"
-echo "IDENTIDADE_DB_USERNAME=${identidade_db_username}"
-echo "IDENTIDADE_DB_PASSWORD_SECRET_ARN=${identidade_db_password_secret_arn}"
+echo "AUTH_KC_DB_USERNAME_PRESENT=${auth_kc_db_username:+sim}"
+echo "AUTH_KC_DB_PASSWORD_SECRET_PRESENT=${auth_kc_db_password_secret_arn:+sim}"
+echo "AUTENTICACAO_DB_URL=${autenticacao_db_url}"
+echo "AUTENTICACAO_DB_USERNAME_PRESENT=${autenticacao_db_username:+sim}"
+echo "AUTENTICACAO_DB_PASSWORD_SECRET_PRESENT=${autenticacao_db_password_secret_arn:+sim}"
 echo "THIMISU_DB_URL=${thimisu_db_url}"
-echo "THIMISU_DB_USERNAME=${thimisu_db_username}"
-echo "THIMISU_DB_PASSWORD_SECRET_ARN=${thimisu_db_password_secret_arn}"
+echo "THIMISU_DB_USERNAME_PRESENT=${thimisu_db_username:+sim}"
+echo "THIMISU_DB_PASSWORD_SECRET_PRESENT=${thimisu_db_password_secret_arn:+sim}"
+echo "DOCUMENTACAO_SWAGGER_SENHA_SECRET_PRESENT=${documentacao_swagger_senha_secret_arn:+sim}"
 
 if [ "$dry_run" = "true" ]; then
   jq -r '.containerDefinitions[0].image' "$rendered_task" | sed 's/^/RENDERED_IMAGE=/'

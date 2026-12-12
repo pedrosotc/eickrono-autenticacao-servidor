@@ -1,7 +1,9 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.eickrono.api.identidade.aplicacao.servico.TokenDispositivoService;
+import com.eickrono.api.identidade.adaptador.saida.integracao.CadastroInternoKeycloakProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoIntegracaoInterna;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ValidarTokenDispositivoPortaEntrada;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.nio.file.Path;
@@ -30,6 +32,7 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
@@ -72,7 +75,7 @@ public class SegurancaConfiguracao {
                                                    ConversorJwtFapi conversor) throws Exception {
                 http.securityMatcher(
                         "/identidade/atestacoes/interna/**",
-                        "/identidade/sessoes/interna",
+                        "/identidade/sessoes/interna/**",
                         "/identidade/cadastros/interna",
                         "/identidade/cadastros/interna/**",
                         "/identidade/perfis-sistema/interna",
@@ -168,7 +171,7 @@ public class SegurancaConfiguracao {
     }
 
     @Bean
-    public DeviceTokenFilter deviceTokenFilter(TokenDispositivoService tokenDispositivoService,
+    public DeviceTokenFilter deviceTokenFilter(ValidarTokenDispositivoPortaEntrada tokenDispositivoService,
                                                ObjectMapper objectMapper) {
         return new DeviceTokenFilter(tokenDispositivoService, objectMapper);
     }
@@ -197,9 +200,19 @@ public class SegurancaConfiguracao {
         return factory;
     }
 
+    /**
+     * Cria um decodificador que valida assinatura, validade, emissor e audiência dos JWTs.
+     * @param resourceServerProperties configuração OIDC do emissor e do conjunto de chaves.
+     * @param fapiProperties audiência e tolerância permitidas para a validação FAPI.
+     * @return decodificador que rejeita tokens de outro emissor ou destinados a outro serviço.
+     */
     @Bean
     public JwtDecoder jwtDecoder(OAuth2ResourceServerProperties resourceServerProperties,
                                  FapiProperties fapiProperties) {
+        String issuerUri = resourceServerProperties.getJwt().getIssuerUri();
+        if (issuerUri == null || issuerUri.isBlank()) {
+            throw new IllegalStateException("spring.security.oauth2.resourceserver.jwt.issuer-uri deve ser configurado.");
+        }
         NimbusJwtDecoder decoder = criarDecoder(resourceServerProperties.getJwt());
 
         OAuth2TokenValidator<Jwt> audienceValidator = new JwtClaimValidator<>(
@@ -219,10 +232,22 @@ public class SegurancaConfiguracao {
                 });
         OAuth2TokenValidator<Jwt> validators = new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(fapiProperties.getToleranciaClockSkew()),
+                new JwtIssuerValidator(issuerUri),
                 audienceValidator
         );
         decoder.setJwtValidator(validators);
         return decoder;
+    }
+
+    @Bean
+    public ConfiguracaoIntegracaoInterna configuracaoIntegracaoInterna(IntegracaoInternaProperties properties) {
+        return new ConfiguracaoIntegracaoInterna(
+                properties.getSegredo(),
+                properties.getClienteAutenticacao(),
+                properties.getClienteThimisu(),
+                properties.getClienteAutorizacao(),
+                properties.getClientesPerfisSistema()
+        );
     }
 
     @Bean

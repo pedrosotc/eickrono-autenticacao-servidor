@@ -85,15 +85,17 @@ Quando `seguranca.mtls.habilitado=true`:
 - a configuração valida `keystore` e `truststore`;
 - se `porta-interna > 0`, o Tomcat cria um conector HTTPS adicional para o canal interno;
 - esse conector exige certificado do cliente com `clientAuth=true`;
-- a porta pública HTTP continua existindo para tráfego normal e Swagger;
+- o conector principal continua atendendo o tráfego normal com o TLS definido pelo perfil ativo;
 - se `porta-interna == 0`, o servidor inteiro passa a exigir `mTLS`.
 
-Na prática atual da estrutura física do repositório:
+Na topologia `dev` atual:
 
-- em `dev`, a porta pública da autenticação continua em `8081`;
-- a porta interna `mTLS` sobe em `8443` dentro do container e é publicada como `18481` no host;
-- em `hml`, a porta interna `mTLS` sobe em `8443` dentro do container e é publicada como `19681`;
-- em `stg`, a mesma lógica vale, mas publicada como `19481`.
+- a API pública da autenticação usa HTTPS em `8081`;
+- os backchannels mTLS usam `8443` dentro da rede Docker privada;
+- as portas mTLS não são publicadas no host; autenticação e Thimisu se chamam pelos nomes de serviço nessa rede;
+- a preparação para iPhone publica somente os listeners necessários na interface/IP local escolhido.
+
+Em `hml` e no Compose local de `stg`, os listeners públicos usam HTTPS e os backchannels mTLS ficam somente em redes Docker privadas. No Compose STG, os listeners públicos são vinculados a `127.0.0.1`; a publicação de portas em AWS é independente e precisa ser validada no balanceador e nos grupos de segurança do ambiente.
 
 ### Como o cliente HTTP usa mTLS
 
@@ -178,11 +180,11 @@ No refresh com `device token`, a SPI:
 6. chama a API pública de autenticação com `Bearer`,
    `X-Eickrono-Internal-Secret`, `X-Device-Token` e `X-Usuario-Sub`.
 
-No `docker-compose` atual:
+No `docker-compose` de HML:
 
-- a URL do Keycloak interno continua em HTTP;
+- Keycloak usa HTTPS no endpoint público e no DNS interno `eickrono-keycloak:8443`;
 - a URL da API pública de autenticação interna está em HTTPS;
-- então o certificado do `eickrono-keycloak.p12` é usado para o canal até a autenticação.
+- o certificado do Keycloak é validado pelo truststore de runtime, e o cliente usa o certificado mTLS para o canal até a autenticação.
 
 ## api-contas-eickrono
 
@@ -222,41 +224,75 @@ O validador remoto de `device token` usa `RestTemplate` simples. Então:
 
 ## Geração de certificados
 
-Os scripts oficiais ficam em:
+Para o passo a passo detalhado, finalidade de cada arquivo, emissão com SAN de
+IP e renovação, consulte o [guia de certificados TLS/HTTPS de desenvolvimento](guia-certificados-tls-dev.md).
+
+O gerador canônico de desenvolvimento fica em:
 
 - `infraestrutura/dev/certificados/gerar_certificados.sh`
+
+Ele gera a CA e os certificados para autenticação, identidade, Thimisu Backend,
+pagamentos, Keycloak, Cofre, Radar, comunicação Cofre–Radar, provisionador
+e cliente operacional `suporte-pagamentos`. Os
+scripts específicos mantidos nessa pasta são compatíveis com chamadas antigas
+e apenas encaminham as opções para o gerador canônico; não contêm uma segunda
+implementação de OpenSSL.
+
+Os ambientes `hml` e `stg` ainda mantêm seus geradores próprios:
+
 - `infraestrutura/hml/certificados/gerar_certificados.sh`
 - `infraestrutura/stg/certificados/gerar_certificados.sh`
 
-Eles geram:
+### Execução em dev
+
+Para gerar o que ainda não existe, mantendo a CA e os certificados já criados:
+
+```bash
+cd infraestrutura/dev/certificados
+./gerar_certificados.sh
+```
+
+Para emitir ou substituir certificados apenas de um serviço, sem trocar a CA:
+
+```bash
+./gerar_certificados.sh --servico cofre
+./gerar_certificados.sh --servico radar
+./gerar_certificados.sh --servico thimisu
+```
+
+Serviços aceitos: `todos`, `autenticacao`, `identidade`, `thimisu`, `pagamento`,
+`keycloak`, `cofre`, `radar`, `cofre-radar`, `provisionador` e
+`suporte-pagamentos`. Use
+`--substituir` para renovar os certificados existentes do serviço selecionado.
+Para incluir o endereço IPv4 do aparelho na rede local nos SANs dos
+certificados de servidor, informe-o em `HTTPS_DEV_IP`, por exemplo:
+
+```bash
+HTTPS_DEV_IP=192.168.0.49 ./gerar_certificados.sh --servico todos --substituir
+```
+
+O comando normal preserva certificados existentes e cria apenas os ausentes.
+Para trocar a CA e reemitir todos os certificados, use
+`--nova-ca --confirmar-invalidacao`; isso invalida os certificados anteriores,
+exige atualizar os clientes que confiam neles e recriar os containers.
+
+### Artefatos emitidos
+
+O gerador de desenvolvimento cria, conforme o serviço escolhido:
 
 - uma CA interna autoassinada;
 - `eickrono-autenticacao.p12`;
 - `api-identidade-eickrono.p12`;
 - `thimisu-backend.p12`;
+- `pagamento-servidor.p12`;
 - `eickrono-keycloak.p12`;
+- `keycloak-servidor.crt` e `keycloak-servidor.key` para HTTPS do Keycloak;
+- `cofre-servidor.p12` e `cofre-clientes.p12`;
+- `radar-servidor.p12` e `radar-clientes.p12`;
+- `cofre-radar-cliente.p12`;
+- `cofre-provisionador-cliente.crt` e sua chave privada;
+- `suporte-pagamentos.crt` e sua chave privada, cliente mTLS de consulta operacional Stripe;
 - `backchannel-truststore.p12`.
-
-### Artefatos gerados
-
-Arquivos principais:
-
-- `backchannel-ca.key`
-- `backchannel-ca.crt`
-- `backchannel-truststore.p12`
-- `eickrono-autenticacao.p12`
-- `api-identidade-eickrono.p12`
-- `thimisu-backend.p12`
-- `eickrono-keycloak.p12`
-
-### Execução em dev
-
-```bash
-cd /Users/thiago/Desenvolvedor/flutter/eickrono-autenticacao-servidor/infraestrutura/dev/certificados
-MTLS_KEYSTORE_SENHA=senhaBackchannelDev \
-MTLS_TRUSTSTORE_SENHA=senhaBackchannelDev \
-./gerar_certificados.sh
-```
 
 ### Execução em hml
 
@@ -264,8 +300,16 @@ MTLS_TRUSTSTORE_SENHA=senhaBackchannelDev \
 cd /Users/thiago/Desenvolvedor/flutter/eickrono-autenticacao-servidor/infraestrutura/hml/certificados
 MTLS_KEYSTORE_SENHA=senhaBackchannelHml \
 MTLS_TRUSTSTORE_SENHA=senhaBackchannelHml \
-./gerar_certificados.sh
+./gerar_certificados.sh 825 192.168.0.49
 ```
+
+O segundo argumento deve ser o mesmo IPv4 configurado em `HML_BIND_ADDRESS`.
+O comando reemite a CA e os certificados HML, preservando as senhas já
+configuradas; recrie os containers depois da geração. Para o iPhone confiar no
+listener HTTPS, instale `backchannel-ca.crt` e habilite a confiança total da CA.
+`backchannel-truststore.p12` continua contendo apenas a CA HML para validar
+certificados mTLS; `runtime-truststore.p12` combina as CAs públicas do Java com
+a CA HML para chamadas HTTPS de saída.
 
 ### Execução em stg
 
@@ -276,14 +320,12 @@ MTLS_TRUSTSTORE_SENHA=senhaBackchannelStg \
 ./gerar_certificados.sh
 ```
 
-### O que o script faz
+### O que os geradores fazem
 
-1. remove os artefatos antigos;
-2. cria uma CA RSA interna;
-3. gera chave privada e CSR por serviço;
-4. assina cada CSR com a CA;
-5. exporta o material em `PKCS12`;
-6. importa a CA no `backchannel-truststore.p12`.
+Em `dev`, a CA só é criada se estiver ausente; a execução comum não substitui
+certificados existentes. `--substituir` renova os certificados do serviço
+selecionado sob a mesma CA. Em `hml` e `stg`, os scripts existentes continuam
+recriando a CA e os certificados daquele ambiente.
 
 ### Recarregar os containers depois da geracao
 
@@ -292,7 +334,7 @@ ja estavam no ar continuam com o `keystore` e o `truststore` antigos em
 memoria. Isso pode aparecer como falso `PKIX`, mesmo com os arquivos novos ja
 gravados em `/certificados`.
 
-Depois de rodar `./gerar_certificados.sh`, recrie os containers que usam `mTLS`:
+Depois de substituir certificados ou a CA, recrie os containers que os usam:
 
 ```bash
 cd /Users/thiago/Desenvolvedor/flutter/eickrono-autenticacao-servidor/infraestrutura/dev

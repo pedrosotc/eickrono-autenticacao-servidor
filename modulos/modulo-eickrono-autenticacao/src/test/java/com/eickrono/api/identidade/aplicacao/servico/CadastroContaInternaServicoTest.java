@@ -1,5 +1,9 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
+import com.eickrono.api.identidade.aplicacao.porta.saida.ResolvedorProjetoFluxoPublicoPortaSaida;
+
+import com.eickrono.api.identidade.aplicacao.porta.saida.AvatarSocialProjetoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DisponibilidadeUsuarioSistemaPortaSaida;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,12 +27,15 @@ import com.eickrono.api.identidade.aplicacao.modelo.PessoaCanonicaConfirmada;
 import com.eickrono.api.identidade.aplicacao.modelo.ProjetoFluxoPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.StatusCadastroPublicoResolvido;
 import com.eickrono.api.identidade.aplicacao.modelo.VinculoSocialConfirmadoCadastro;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroAvatarConfirmadoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroVinculoSocialConfirmadoPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.StatusCadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
-import com.eickrono.api.identidade.dominio.repositorio.CadastroContaRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CadastroContaRepositorioPortaSaida;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.adaptador.saida.criptografia.HmacSha256JcaAdaptador;
 import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,14 +54,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import com.eickrono.api.identidade.aplicacao.excecao.CadastroContaInternaException;
+import com.eickrono.api.identidade.aplicacao.excecao.FalhaProvisionamentoPerfilSistemaException;
 
 @ExtendWith(MockitoExtension.class)
 class CadastroContaInternaServicoTest {
 
     @Mock
-    private CadastroContaRepositorio cadastroContaRepositorio;
+    private CadastroContaRepositorioPortaSaida cadastroContaRepositorio;
 
     @Mock
     private ClienteAdministracaoCadastroKeycloak clienteAdministracaoCadastroKeycloak;
@@ -78,22 +85,22 @@ class CadastroContaInternaServicoTest {
     private ConfirmadorPessoaCadastroServico confirmadorPessoaCadastroServico;
 
     @Mock
-    private DisponibilidadeUsuarioSistemaService disponibilidadeUsuarioSistemaService;
+    private DisponibilidadeUsuarioSistemaPortaSaida disponibilidadeUsuarioSistemaService;
 
     @Mock
     private RegistradorPendenciaIntegracaoProdutoService registradorPendenciaIntegracaoProdutoService;
 
     @Mock
-    private ResolvedorProjetoFluxoPublico resolvedorProjetoFluxoPublico;
+    private ResolvedorProjetoFluxoPublicoPortaSaida resolvedorProjetoFluxoPublico;
 
     @Mock
-    private CadastroVinculoSocialConfirmadoJdbc cadastroVinculoSocialConfirmadoJdbc;
+    private CadastroVinculoSocialConfirmadoPortaSaida cadastroVinculoSocialConfirmadoPortaSaida;
 
     @Mock
-    private CadastroAvatarConfirmadoJdbc cadastroAvatarConfirmadoJdbc;
+    private CadastroAvatarConfirmadoPortaSaida cadastroAvatarConfirmadoPortaSaida;
 
     @Mock
-    private AvatarSocialProjetoJdbc avatarSocialProjetoJdbc;
+    private AvatarSocialProjetoPortaSaida avatarSocialProjetoJdbc;
 
     @Captor
     private ArgumentCaptor<CadastroConta> cadastroCaptor;
@@ -129,6 +136,7 @@ class CadastroContaInternaServicoTest {
                 canalNotificacaoTentativaCadastroEmail,
                 dispositivoProperties,
                 clock,
+                new HmacSha256JcaAdaptador(),
                 null
         );
         servicoPublico = new CadastroContaInternaServico(
@@ -143,10 +151,11 @@ class CadastroContaInternaServicoTest {
                 canalNotificacaoTentativaCadastroEmail,
                 dispositivoProperties,
                 clock,
+                new HmacSha256JcaAdaptador(),
                 registradorPendenciaIntegracaoProdutoService,
                 resolvedorProjetoFluxoPublico,
-                cadastroVinculoSocialConfirmadoJdbc,
-                cadastroAvatarConfirmadoJdbc,
+                cadastroVinculoSocialConfirmadoPortaSaida,
+                cadastroAvatarConfirmadoPortaSaida,
                 avatarSocialProjetoJdbc
         );
     }
@@ -177,7 +186,7 @@ class CadastroContaInternaServicoTest {
                 OffsetDateTime.parse("2026-03-19T10:00:00Z"),
                 OffsetDateTime.parse("2026-03-19T10:00:00Z")
         );
-        when(cadastroContaRepositorio.findByCadastroId(cadastroId)).thenReturn(Optional.of(cadastro));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastroId)).thenReturn(Optional.of(cadastro));
 
         StatusCadastroPublicoResolvido status = servicoPublico.consultarStatusCadastroPublico(cadastroId);
 
@@ -194,11 +203,11 @@ class CadastroContaInternaServicoTest {
     @Test
     @DisplayName("deve criar cadastro interno pendente e enviar o código de confirmação por e-mail")
     void deveCriarCadastroInternoPendente() {
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         CadastroInternoRealizado resultado = servico.cadastrar(
                 "Ana Souza",
@@ -215,7 +224,7 @@ class CadastroContaInternaServicoTest {
         assertThat(resultado.emailPrincipal()).isEqualTo("ana@eickrono.com");
         assertThat(resultado.verificacaoEmailObrigatoria()).isTrue();
 
-        verify(cadastroContaRepositorio).save(cadastroCaptor.capture());
+        verify(cadastroContaRepositorio).registrar(cadastroCaptor.capture());
         assertThat(cadastroCaptor.getValue().getStatus().name()).isEqualTo("PENDENTE_EMAIL");
         assertThat(cadastroCaptor.getValue().getSistemaSolicitante()).isEqualTo("identidade-servidor");
         assertThat(cadastroCaptor.getValue().getTelefonePrincipal()).isEqualTo("+5511999999999");
@@ -236,11 +245,11 @@ class CadastroContaInternaServicoTest {
     @DisplayName("deve confirmar o e-mail do cadastro pendente e liberar autenticação")
     void deveConfirmarEmailDoCadastro() {
         AtomicReference<CadastroConta> salvo = new AtomicReference<>();
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -257,7 +266,7 @@ class CadastroContaInternaServicoTest {
                 "JUnit"
         );
         verify(canalEnvioCodigoCadastroEmail).enviar(any(CadastroConta.class), codigoCaptor.capture());
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         ConfirmacaoEmailCadastroInternoRealizada confirmacao = servico.confirmarEmail(
                 cadastro.cadastroId(),
@@ -267,6 +276,7 @@ class CadastroContaInternaServicoTest {
         assertThat(confirmacao.emailConfirmado()).isTrue();
         assertThat(confirmacao.podeAutenticar()).isTrue();
         assertThat(salvo.get().emailJaConfirmado()).isTrue();
+        verify(cadastroContaRepositorio).atualizar(salvo.get());
         verify(clienteAdministracaoCadastroKeycloak).confirmarEmailEAtivarUsuario(
                 eq("sub-ana"),
                 eq("Ana Souza"),
@@ -284,11 +294,11 @@ class CadastroContaInternaServicoTest {
     @DisplayName("deve reenviar o código do cadastro pendente e atualizar o controle de reenvios")
     void deveReenviarCodigoEmailDoCadastro() {
         AtomicReference<CadastroConta> salvo = new AtomicReference<>();
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -305,10 +315,11 @@ class CadastroContaInternaServicoTest {
                 "JUnit"
         );
         String hashAnterior = salvo.get().getCodigoEmailHash();
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         servico.reenviarCodigoEmail(cadastro.cadastroId());
 
+        verify(cadastroContaRepositorio).atualizar(salvo.get());
         assertThat(salvo.get().getReenviosEmail()).isEqualTo(1);
         assertThat(salvo.get().getCodigoEmailHash()).isNotEqualTo(hashAnterior);
         verify(canalEnvioCodigoCadastroEmail, times(2)).enviar(any(CadastroConta.class), codigoCaptor.capture());
@@ -394,12 +405,12 @@ class CadastroContaInternaServicoTest {
                 "eickrono-thimisu-app"
         ))
                 .thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -434,7 +445,7 @@ class CadastroContaInternaServicoTest {
                 "JUnit"
         );
         verify(canalEnvioCodigoCadastroEmail).enviar(any(CadastroConta.class), codigoCaptor.capture());
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         ConfirmacaoEmailCadastroPublicoRealizada confirmacao = servicoPublico.confirmarEmailPublico(
                 cadastro.cadastroId(),
@@ -465,12 +476,12 @@ class CadastroContaInternaServicoTest {
                 "ana.souza",
                 "eickrono-thimisu-app"
         )).thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -535,10 +546,10 @@ class CadastroContaInternaServicoTest {
                 vinculosSociaisConfirmados
         );
         verify(canalEnvioCodigoCadastroEmail).enviar(any(CadastroConta.class), codigoCaptor.capture());
-        verify(cadastroVinculoSocialConfirmadoJdbc).registrar(cadastro.cadastroId(), vinculosSociaisConfirmados);
-        when(cadastroVinculoSocialConfirmadoJdbc.listarAtivos(cadastro.cadastroId()))
+        verify(cadastroVinculoSocialConfirmadoPortaSaida).registrar(cadastro.cadastroId(), vinculosSociaisConfirmados);
+        when(cadastroVinculoSocialConfirmadoPortaSaida.listarAtivos(cadastro.cadastroId()))
                 .thenReturn(vinculosSociaisConfirmados);
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         servicoPublico.confirmarEmailPublico(cadastro.cadastroId(), codigoCaptor.getValue());
 
@@ -562,7 +573,7 @@ class CadastroContaInternaServicoTest {
                 eq(com.eickrono.api.identidade.dominio.modelo.ProvedorVinculoSocial.GOOGLE),
                 any()
         );
-        verify(cadastroVinculoSocialConfirmadoJdbc).consumir(cadastro.cadastroId());
+        verify(cadastroVinculoSocialConfirmadoPortaSaida).consumir(cadastro.cadastroId());
     }
 
     @Test
@@ -573,12 +584,12 @@ class CadastroContaInternaServicoTest {
                 "ana.souza",
                 "eickrono-thimisu-app"
         )).thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -624,9 +635,9 @@ class CadastroContaInternaServicoTest {
                 vinculosSociaisConfirmados
         );
         verify(canalEnvioCodigoCadastroEmail).enviar(any(CadastroConta.class), codigoCaptor.capture());
-        when(cadastroVinculoSocialConfirmadoJdbc.listarAtivos(cadastro.cadastroId()))
+        when(cadastroVinculoSocialConfirmadoPortaSaida.listarAtivos(cadastro.cadastroId()))
                 .thenReturn(vinculosSociaisConfirmados);
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
         doThrow(new IllegalStateException("Keycloak indisponivel"))
                 .when(clienteAdministracaoCadastroKeycloak)
                 .vincularIdentidadeFederada(eq("sub-ana"), any(IdentidadeFederadaKeycloak.class));
@@ -636,7 +647,7 @@ class CadastroContaInternaServicoTest {
                 .extracting("codigo")
                 .isEqualTo("vinculo_social_confirmado_nao_materializado");
         assertThat(salvo.get().emailJaConfirmado()).isFalse();
-        verify(cadastroVinculoSocialConfirmadoJdbc, never()).consumir(cadastro.cadastroId());
+        verify(cadastroVinculoSocialConfirmadoPortaSaida, never()).consumir(cadastro.cadastroId());
         verify(avatarSocialProjetoJdbc, never()).definirAvatarSocial(any(), any(), any(), any());
     }
 
@@ -648,12 +659,12 @@ class CadastroContaInternaServicoTest {
                 "ana.souza",
                 "eickrono-thimisu-app"
         )).thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -711,12 +722,12 @@ class CadastroContaInternaServicoTest {
                 avatares
         );
         verify(canalEnvioCodigoCadastroEmail).enviar(any(CadastroConta.class), codigoCaptor.capture());
-        verify(cadastroAvatarConfirmadoJdbc).registrar(cadastro.cadastroId(), avatares);
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        verify(cadastroAvatarConfirmadoPortaSaida).registrar(cadastro.cadastroId(), avatares);
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         servicoPublico.confirmarEmailPublico(cadastro.cadastroId(), codigoCaptor.getValue());
 
-        verify(cadastroAvatarConfirmadoJdbc).consumirParaUsuario(
+        verify(cadastroAvatarConfirmadoPortaSaida).consumirParaUsuario(
                 eq(cadastro.cadastroId()),
                 eq("sub-ana"),
                 eq(99L),
@@ -731,12 +742,12 @@ class CadastroContaInternaServicoTest {
                 "ana.souza",
                 "eickrono-thimisu-app"
         )).thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         List<AvatarCadastroConfirmado> avatares = List.of(new AvatarCadastroConfirmado(
                 "THIMISU",
@@ -751,7 +762,7 @@ class CadastroContaInternaServicoTest {
                 true
         ));
         doThrow(new IllegalStateException("falha avatar"))
-                .when(cadastroAvatarConfirmadoJdbc)
+                .when(cadastroAvatarConfirmadoPortaSaida)
                 .registrar(any(), eq(avatares));
 
         assertThatThrownBy(() -> servicoPublico.cadastrarPublico(
@@ -772,8 +783,15 @@ class CadastroContaInternaServicoTest {
                 List.of(),
                 avatares
         ))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("falha avatar");
+                .isInstanceOf(CadastroContaInternaException.class)
+                .hasMessage("Não foi possível concluir o cadastro.")
+                .satisfies(ex -> {
+                    CadastroContaInternaException falha = (CadastroContaInternaException) ex;
+                    assertThat(falha.tipo()).isEqualTo(CadastroContaInternaException.Tipo.FALHA_INTERNA);
+                    assertThat(falha.getCause())
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessage("falha avatar");
+                });
 
         verify(clienteAdministracaoCadastroKeycloak).removerUsuarioPendente("sub-ana");
         verify(canalEnvioCodigoCadastroEmail, never()).enviar(any(), any());
@@ -822,7 +840,7 @@ class CadastroContaInternaServicoTest {
                 vinculosSociais,
                 avatares
         ))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(CadastroContaInternaException.class)
                 .hasMessageContaining("Apenas uma opção de avatar confirmada pode ser preferida.");
     }
 
@@ -835,14 +853,14 @@ class CadastroContaInternaServicoTest {
                 "eickrono-thimisu-app"
         ))
                 .thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza",
                 "ana@eickrono.com",
                 "SenhaForte@123"
         )).thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -855,7 +873,12 @@ class CadastroContaInternaServicoTest {
         ))
                 .thenReturn(new PessoaCanonicaConfirmada(77L, "sub-ana", "ana@eickrono.com"));
         when(provisionadorPerfilSistemaServico.provisionarCadastroConfirmado(any(CadastroConta.class), eq(77L)))
-                .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "produto indisponivel"));
+                .thenThrow(new FalhaProvisionamentoPerfilSistemaException(
+                        FalhaProvisionamentoPerfilSistemaException.Tipo.TRANSITORIA,
+                        502,
+                        "produto indisponivel",
+                        null
+                ));
 
         CadastroInternoRealizado cadastro = servicoPublico.cadastrarPublico(
                 TipoPessoaCadastro.FISICA,
@@ -874,7 +897,7 @@ class CadastroContaInternaServicoTest {
                 "JUnit"
         );
         verify(canalEnvioCodigoCadastroEmail).enviar(any(CadastroConta.class), codigoCaptor.capture());
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         ConfirmacaoEmailCadastroPublicoRealizada confirmacao = servicoPublico.confirmarEmailPublico(
                 cadastro.cadastroId(),
@@ -908,7 +931,7 @@ class CadastroContaInternaServicoTest {
                 "eickrono-thimisu-app"
         ))
                 .thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
                         10L,
@@ -950,13 +973,13 @@ class CadastroContaInternaServicoTest {
                 "eickrono-thimisu-app"
         ))
                 .thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com"))
                 .thenThrow(new IllegalStateException("produto indisponivel"));
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         CadastroInternoRealizado cadastro = servicoPublico.cadastrarPublico(
                 TipoPessoaCadastro.FISICA,
@@ -988,12 +1011,12 @@ class CadastroContaInternaServicoTest {
                 "eickrono-thimisu-app"
         ))
                 .thenReturn(true);
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteAdministracaoCadastroKeycloak.criarUsuarioPendente(
                 "Ana Souza", "ana@eickrono.com", "SenhaForte@123"))
                 .thenReturn(new CadastroKeycloakProvisionado("sub-ana", "ana@eickrono.com", "Ana Souza"));
-        when(cadastroContaRepositorio.save(any(CadastroConta.class))).thenAnswer(invocation -> {
+        when(cadastroContaRepositorio.registrar(any(CadastroConta.class))).thenAnswer(invocation -> {
             CadastroConta cadastro = invocation.getArgument(0);
             salvo.set(cadastro);
             return cadastro;
@@ -1015,12 +1038,12 @@ class CadastroContaInternaServicoTest {
                 "127.0.0.1",
                 "JUnit"
         );
-        when(cadastroContaRepositorio.findByCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
+        when(cadastroContaRepositorio.buscarPorCadastroId(cadastro.cadastroId())).thenReturn(Optional.of(salvo.get()));
 
         servicoPublico.cancelarCadastroPendentePublico(cadastro.cadastroId());
 
         verify(clienteAdministracaoCadastroKeycloak).removerUsuarioPendente("sub-ana");
-        verify(cadastroContaRepositorio).delete(salvo.get());
+        verify(cadastroContaRepositorio).remover(salvo.get());
     }
 
     @Test
@@ -1050,7 +1073,7 @@ class CadastroContaInternaServicoTest {
         );
         cadastro.marcarEmailConfirmado(OffsetDateTime.parse("2026-03-16T10:00:00Z"));
         cadastro.definirPessoaIdPerfil(10L, OffsetDateTime.parse("2026-03-16T10:01:00Z"));
-        when(cadastroContaRepositorio.findBySubjectRemoto("sub-ana")).thenReturn(Optional.of(cadastro));
+        when(cadastroContaRepositorio.buscarPorSubjectRemoto("sub-ana")).thenReturn(Optional.of(cadastro));
 
         Optional<ContextoPessoaPerfilSistema> resultado =
                 servicoPublico.buscarContextoCentralPorSubPublico("sub-ana");
@@ -1088,7 +1111,7 @@ class CadastroContaInternaServicoTest {
         simularUsuarioLegadoNulo(cadastro);
         cadastro.marcarEmailConfirmado(OffsetDateTime.parse("2026-03-16T10:00:00Z"));
         cadastro.definirPessoaIdPerfil(10L, OffsetDateTime.parse("2026-03-16T10:01:00Z"));
-        when(cadastroContaRepositorio.findBySubjectRemoto("sub-sem-usuario")).thenReturn(Optional.of(cadastro));
+        when(cadastroContaRepositorio.buscarPorSubjectRemoto("sub-sem-usuario")).thenReturn(Optional.of(cadastro));
         when(clienteContextoPessoaPerfilSistema.buscarPorSub("sub-sem-usuario"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
                         20L,
@@ -1136,7 +1159,7 @@ class CadastroContaInternaServicoTest {
         simularUsuarioLegadoNulo(cadastro);
         cadastro.marcarEmailConfirmado(OffsetDateTime.parse("2026-03-16T10:00:00Z"));
         cadastro.definirPessoaIdPerfil(10L, OffsetDateTime.parse("2026-03-16T10:01:00Z"));
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.of(cadastro));
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.of(cadastro));
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
                         20L,
@@ -1159,7 +1182,7 @@ class CadastroContaInternaServicoTest {
     @Test
     @DisplayName("deve resolver contexto central por email no produto quando cadastro local nao existe")
     void deveResolverContextoCentralPorEmailNoProdutoQuandoCadastroLocalNaoExiste() {
-        when(cadastroContaRepositorio.findByEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
+        when(cadastroContaRepositorio.buscarPorEmailPrincipal("ana@eickrono.com")).thenReturn(Optional.empty());
         when(clienteContextoPessoaPerfilSistema.buscarPorEmail("ana@eickrono.com"))
                 .thenReturn(Optional.of(new ContextoPessoaPerfilSistema(
                         20L,
@@ -1211,7 +1234,7 @@ class CadastroContaInternaServicoTest {
                 OffsetDateTime.parse("2026-03-16T09:00:00Z")
         );
         assertThat(expirado.getStatus()).isEqualTo(StatusCadastroConta.PENDENTE_EMAIL);
-        when(cadastroContaRepositorio.findByStatusAndCriadoEmBefore(
+        when(cadastroContaRepositorio.listarPorStatusECriadoAntes(
                 eq(StatusCadastroConta.PENDENTE_EMAIL),
                 eq(OffsetDateTime.parse("2026-03-17T10:00:00Z"))))
                 .thenReturn(List.of(expirado));
@@ -1220,6 +1243,6 @@ class CadastroContaInternaServicoTest {
 
         assertThat(removidos).isEqualTo(1);
         verify(clienteAdministracaoCadastroKeycloak).removerUsuarioPendente("sub-expirado");
-        verify(cadastroContaRepositorio).delete(expirado);
+        verify(cadastroContaRepositorio).remover(expirado);
     }
 }

@@ -1,13 +1,18 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.NivelLogAplicacao;
+
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ValidarTokenDispositivoPortaEntrada;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.LogAplicacaoPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.HmacSha256PortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
 import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.TokenDispositivoRepositorio;
-import jakarta.transaction.Transactional;
+import com.eickrono.api.identidade.aplicacao.porta.saida.TokenDispositivoRepositorioPortaSaida;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -19,49 +24,36 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 /**
  * Serviço responsável pela emissão e validação de tokens de dispositivos.
  */
-@Service
-public class TokenDispositivoService {
+public class TokenDispositivoService implements ValidarTokenDispositivoPortaEntrada {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(TokenDispositivoService.class);
-    private static final String HMAC_ALG = "HmacSHA256";
-
-    private final TokenDispositivoRepositorio tokenRepositorio;
-    private final DispositivoProperties dispositivoProperties;
+    private final TokenDispositivoRepositorioPortaSaida tokenRepositorio;
+    private final ConfiguracaoDispositivo dispositivoProperties;
     private final Clock clock;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private final HmacSha256PortaSaida hmacSha256;
+    private final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService;
+    private final LogAplicacaoPortaSaida logAplicacao;
     private final SecureRandom secureRandom = new SecureRandom();
     private final Base64.Encoder base64Encoder = Base64.getUrlEncoder().withoutPadding();
     private final HexFormat hexFormat = HexFormat.of();
 
-    @Autowired
-    public TokenDispositivoService(TokenDispositivoRepositorio tokenRepositorio,
-                                   DispositivoProperties dispositivoProperties,
+    public TokenDispositivoService(TokenDispositivoRepositorioPortaSaida tokenRepositorio,
+                                   ConfiguracaoDispositivo dispositivoProperties,
                                    Clock clock,
-                                   SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService) {
+                                   HmacSha256PortaSaida hmacSha256,
+                                   SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService,
+                                   LogAplicacaoPortaSaida logAplicacao) {
         this.tokenRepositorio = tokenRepositorio;
         this.dispositivoProperties = dispositivoProperties;
         this.clock = clock;
+        this.hmacSha256 = Objects.requireNonNull(hmacSha256, "hmacSha256 é obrigatório");
         this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
+        this.logAplicacao = Objects.requireNonNull(logAplicacao, "logAplicacao é obrigatório");
     }
 
-    public TokenDispositivoService(final TokenDispositivoRepositorio tokenRepositorio,
-                                   final DispositivoProperties dispositivoProperties,
-                                   final Clock clock) {
-        this(tokenRepositorio, dispositivoProperties, clock, null);
-    }
-
-    @Transactional
     public TokenEmitido emitirToken(RegistroDispositivo registro,
                                     DispositivoIdentidade dispositivo,
                                     String usuarioSub) {
@@ -90,13 +82,14 @@ public class TokenDispositivoService {
         sincronizarDispositivoSeConfigurado(dispositivo);
         sincronizarTokenSeConfigurado(entidade);
 
-        LOGGER.info("Token de dispositivo emitido para usuarioSub={} registro={} fingerprint={}",
-                usuarioSub, registro.getId(), registro.getFingerprint());
+        logAplicacao.registrar(
+                TokenDispositivoService.class,
+                NivelLogAplicacao.INFO,
+                "Token de dispositivo emitido.");
 
         return new TokenEmitido(tokenClaro, entidade);
     }
 
-    @Transactional
     public void revogarTokensAtivos(String usuarioSub, MotivoRevogacaoToken motivo) {
         OffsetDateTime agora = OffsetDateTime.now(clock);
         List<TokenDispositivo> ativos = tokenRepositorio.findByUsuarioSubAndStatus(
@@ -104,10 +97,21 @@ public class TokenDispositivoService {
                 StatusTokenDispositivo.ATIVO);
         for (TokenDispositivo token : ativos) {
             token.revogar(motivo, agora);
+            tokenRepositorio.save(token);
             sincronizarTokenSeConfigurado(token);
-            LOGGER.info("Token de dispositivo revogado. usuarioSub={} tokenId={} motivo={}",
-                    usuarioSub, token.getId(), motivo);
+            logAplicacao.registrar(
+                    TokenDispositivoService.class,
+                    NivelLogAplicacao.INFO,
+                    "Token de dispositivo revogado. motivo={}",
+                    motivo);
         }
+    }
+
+    public void revogarToken(TokenDispositivo token, MotivoRevogacaoToken motivo) {
+        TokenDispositivo tokenObrigatorio = Objects.requireNonNull(token, "token é obrigatório");
+        tokenObrigatorio.revogar(motivo, OffsetDateTime.now(clock));
+        tokenRepositorio.save(tokenObrigatorio);
+        sincronizarTokenSeConfigurado(tokenObrigatorio);
     }
 
     public Optional<TokenDispositivo> validarTokenAtivo(String usuarioSub, String tokenClaro) {
@@ -120,8 +124,9 @@ public class TokenDispositivoService {
                 .filter(token -> token.estaAtivo(OffsetDateTime.now(clock)));
     }
 
+    @Override
     public ResultadoValidacaoTokenDispositivo validarToken(String usuarioSub, String tokenClaro) {
-        if (!StringUtils.hasText(tokenClaro)) {
+        if (!temTexto(tokenClaro)) {
             return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.AUSENTE, null);
         }
         String hash = gerarHashToken(tokenClaro);
@@ -141,8 +146,9 @@ public class TokenDispositivoService {
         return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.VALIDO, token.getExpiraEm());
     }
 
+    @Override
     public ResultadoValidacaoTokenDispositivo validarTokenSemUsuario(String tokenClaro) {
-        if (!StringUtils.hasText(tokenClaro)) {
+        if (!temTexto(tokenClaro)) {
             return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.AUSENTE, null);
         }
         String hash = gerarHashToken(tokenClaro);
@@ -162,9 +168,8 @@ public class TokenDispositivoService {
         return new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.VALIDO, token.getExpiraEm());
     }
 
-    @Transactional
     public Optional<TokenDispositivoValidado> validarTokenAtivoSemUsuario(final String tokenClaro) {
-        if (!StringUtils.hasText(tokenClaro)) {
+        if (!temTexto(tokenClaro)) {
             return Optional.empty();
         }
         String hash = gerarHashToken(tokenClaro);
@@ -175,9 +180,8 @@ public class TokenDispositivoService {
                 .map(token -> new TokenDispositivoValidado(token.getUsuarioSub(), token.getExpiraEm()));
     }
 
-    @Transactional
     public Optional<TokenDispositivoValidado> renovarExpiracaoTokenAtivoSemUsuario(final String tokenClaro) {
-        if (!StringUtils.hasText(tokenClaro)) {
+        if (!temTexto(tokenClaro)) {
             return Optional.empty();
         }
         String hash = gerarHashToken(tokenClaro);
@@ -202,17 +206,22 @@ public class TokenDispositivoService {
 
     private String gerarHashToken(String tokenClaro) {
         String segredo = dispositivoProperties.getToken().getSegredoHmac();
-        if (!StringUtils.hasText(segredo)) {
+        if (!temTexto(segredo)) {
             throw new IllegalStateException("identidade.dispositivo.token.segredo-hmac deve ser configurado");
         }
         try {
-            Mac mac = Mac.getInstance(HMAC_ALG);
-            mac.init(new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), HMAC_ALG));
-            byte[] resultado = mac.doFinal(tokenClaro.getBytes(StandardCharsets.UTF_8));
+            byte[] resultado = hmacSha256.calcularHmacSha256(
+                    segredo.getBytes(StandardCharsets.UTF_8),
+                    tokenClaro.getBytes(StandardCharsets.UTF_8)
+            );
             return hexFormat.formatHex(resultado);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Falha ao gerar hash do token de dispositivo", e);
         }
+    }
+
+    private static boolean temTexto(String valor) {
+        return valor != null && !valor.isBlank();
     }
 
     private void sincronizarDispositivoSeConfigurado(final DispositivoIdentidade dispositivo) {

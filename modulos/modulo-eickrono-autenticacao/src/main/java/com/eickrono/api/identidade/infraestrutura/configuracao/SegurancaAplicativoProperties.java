@@ -1,5 +1,6 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoSegurancaAplicativo;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -8,11 +9,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * Propriedades para correlação de sinais locais de segurança do app.
  */
 @ConfigurationProperties(prefix = "identidade.seguranca.app")
-public class SegurancaAplicativoProperties {
+public class SegurancaAplicativoProperties implements ConfiguracaoSegurancaAplicativo {
+
+    private static final int SCORE_MAXIMO_PERMITIDO_PADRAO = 69;
 
     private boolean habilitado = true;
     private boolean modoObservacao = true;
-    private int scoreMaximoPermitido = 69;
+    private int scoreMaximoPermitido = SCORE_MAXIMO_PERMITIDO_PADRAO;
     private List<String> aplicacoesPermitidas = new ArrayList<>();
 
     public boolean isHabilitado() {
@@ -40,7 +43,7 @@ public class SegurancaAplicativoProperties {
     }
 
     public List<String> getAplicacoesPermitidas() {
-        return aplicacoesPermitidas;
+        return List.copyOf(aplicacoesPermitidas);
     }
 
     public void setAplicacoesPermitidas(final List<String> aplicacoesPermitidas) {

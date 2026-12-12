@@ -10,8 +10,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.apresentacao.dto.admin.ExclusaoCadastroProdutoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.admin.ItemPlanoExclusaoCadastroProdutoApiResposta;
+import com.eickrono.api.identidade.aplicacao.comando.ExclusaoCadastroProdutoComando;
+import com.eickrono.api.identidade.aplicacao.excecao.ExclusaoCadastroProdutoException;
+import com.eickrono.api.identidade.aplicacao.resultado.ItemPlanoExclusaoCadastroProdutoResultado;
+import com.eickrono.api.identidade.adaptador.saida.persistencia.PlanejarExclusaoCadastroProdutoJdbcAdaptador;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +26,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class ExclusaoCadastroProdutoDryRunServiceTest {
@@ -36,12 +37,16 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
 
     @BeforeEach
     public void setUp() {
-        service = new ExclusaoCadastroProdutoDryRunService(jdbcTemplate, List.of(), new ObjectMapper());
+        service = new ExclusaoCadastroProdutoDryRunService(
+                new PlanejarExclusaoCadastroProdutoJdbcAdaptador(jdbcTemplate, new ObjectMapper()),
+                List.of(),
+                (origem, nivel, mensagem, argumentos) -> { }
+        );
     }
 
     @Test
     void deveRecusarExecucaoSemDryRun() {
-        ExclusaoCadastroProdutoApiRequest request = new ExclusaoCadastroProdutoApiRequest(
+        ExclusaoCadastroProdutoComando request = new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -51,7 +56,7 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
         );
 
         assertThatThrownBy(() -> service.simular(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("servico de execucao");
     }
 
@@ -59,7 +64,7 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
     void deveBloquearQuandoProdutoNaoExiste() {
         when(jdbcTemplate.queryForList(anyString(), any(MapSqlParameterSource.class))).thenReturn(List.of());
 
-        var resposta = service.simular(new ExclusaoCadastroProdutoApiRequest(
+        var resposta = service.simular(new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -90,10 +95,12 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
                 .thenReturn(vinculoResolvido)
                 .thenReturn(usuarioKeycloakResolvido)
                 .thenReturn(pessoaResolvida);
+        when(jdbcTemplate.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
+                .thenReturn("identidade.pessoas", "identidade.contatos_email");
         when(jdbcTemplate.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
                 .thenReturn(0L, 1L, 1L, 2L, 1L, 0L, 1L, 1L, 1L, 1L, 2L, 1L, 2L);
 
-        var resposta = service.simular(new ExclusaoCadastroProdutoApiRequest(
+        var resposta = service.simular(new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -171,7 +178,7 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
         when(jdbcTemplate.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
                 .thenReturn(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 1L, 1L);
 
-        service.simular(new ExclusaoCadastroProdutoApiRequest(
+        service.simular(new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -210,7 +217,7 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
         ResolvedorExclusaoCadastroProdutoService resolvedor = mock(ResolvedorExclusaoCadastroProdutoService.class);
         when(resolvedor.suporta("THIMISU")).thenReturn(true);
         when(resolvedor.simular("pedrosotc", null)).thenReturn(new ResolvedorExclusaoCadastroProdutoService.Resultado(
-                List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+                List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                         "EICKRONO_THIMISU_BACKEND",
                         "APAGAR",
                         "perfis_sistema",
@@ -219,9 +226,13 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
                 List.of(),
                 List.of()
         ));
-        service = new ExclusaoCadastroProdutoDryRunService(jdbcTemplate, List.of(resolvedor), new ObjectMapper());
+        service = new ExclusaoCadastroProdutoDryRunService(
+                new PlanejarExclusaoCadastroProdutoJdbcAdaptador(jdbcTemplate, new ObjectMapper()),
+                List.of(resolvedor),
+                (origem, nivel, mensagem, argumentos) -> { }
+        );
 
-        var resposta = service.simular(new ExclusaoCadastroProdutoApiRequest(
+        var resposta = service.simular(new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -255,7 +266,7 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
         when(jdbcTemplate.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
                 .thenReturn(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 1L, 1L);
 
-        var resposta = service.simular(new ExclusaoCadastroProdutoApiRequest(
+        var resposta = service.simular(new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -292,7 +303,7 @@ class ExclusaoCadastroProdutoDryRunServiceTest {
         when(jdbcTemplate.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
                 .thenReturn(1L, 1L, 1L, 2L, 1L, 1L, 1L, 1L, 1L, 0L, 1L, 1L, 1L);
 
-        var resposta = service.simular(new ExclusaoCadastroProdutoApiRequest(
+        var resposta = service.simular(new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,

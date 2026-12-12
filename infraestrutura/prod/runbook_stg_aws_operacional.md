@@ -79,6 +79,8 @@ credenciais usados na operacao continuam documentados nos arquivos abaixo:
 - quando precisar mudar host, porta, nome do banco ou usuario por servico,
   usar `--db-overrides-file infraestrutura/prod/ecs/stg-db-overrides.example.env`
   como base e ajustar os valores necessarios nesse arquivo ou em uma copia dele;
+- para o servico `identidade`, fornecer `DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN`
+  com a referencia do segredo de acesso ao Swagger; sem ela o rollout e bloqueado.
 - registrar imagem, task definition e resultado no historico;
 - acompanhar `running`, `pending` e `rolloutState` ate `COMPLETED`.
 

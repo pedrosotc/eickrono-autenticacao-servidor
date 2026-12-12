@@ -58,7 +58,7 @@ Mocks e simulacoes atuais do `hml`:
   `eickrono_thimisu_hml`;
 - Keycloak local com `hml-realm.json`;
 - avatar/storage em modo local, com volume Docker `identidade_avatar_hml` e
-  endpoint publico local `http://localhost:19084/identidade/avatares/publicos`;
+  endpoint publico local `https://localhost:19084/identidade/avatares/publicos`;
 - validacao oficial de atestacao desligada, com validacao local permitida;
 - provedores sociais com credenciais placeholder quando nao houver credencial
   real local.

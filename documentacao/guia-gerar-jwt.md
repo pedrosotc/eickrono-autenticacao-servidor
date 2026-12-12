@@ -8,11 +8,11 @@ Este passo a passo foi escrito para quem está gerando tokens pela primeira vez.
 |-------|----------|------|-----------|
 | 1. Preparar o ambiente | Garantir que o stack `dev` (Keycloak + APIs) está em execução | Configuração | Sempre que iniciar um novo ciclo de testes |
 | 2. Entrar no console administrativo | Acessar o Keycloak como administrador e selecionar o realm correto | Configuração | Toda vez que precisar criar/ajustar clientes ou usuários |
-| 3. Conferir/criar o cliente confidencial | Registrar o aplicativo/integrador que vai receber tokens | Configuração | Uma vez por cliente (ajuste apenas quando mudar requisitos) |
-| 4. Guardar o segredo do cliente | Obter o `client_secret` para fluxos sem usuário | Configuração | Sempre que criar o cliente ou regerar o segredo |
+| 3. Conferir/criar o cliente OIDC | Registrar o app público ou cliente confidencial do backend | Configuração | Uma vez por cliente (ajuste apenas quando mudar requisitos) |
+| 4. Guardar segredo do backend | Obter `client_secret` somente para cliente confidencial de serviço | Configuração | Sempre que criar o cliente ou regerar o segredo |
 | 5. Garantir que os escopos estejam disponíveis | Associar os escopos/roles que as APIs exigem | Configuração | Uma vez por cliente; revise ao surgir novo escopo |
-| 6. Criar usuário de testes | Provisionar credenciais humanas para fluxos `password`/Authorization Code | Configuração | Quando precisar simular usuários novos |
-| 7. Emitir token (`password`) | Gerar token usando usuário/senha (QA manual) | Teste | Quando quiser testar endpoints sob contexto de usuário |
+| 6. Criar usuário de testes | Provisionar usuário para Authorization Code + PKCE e testes legados locais | Configuração | Quando precisar simular usuários novos |
+| 7. Emitir token de usuário | Login do app ainda usa ROPC legado; migração para Authorization Code + PKCE pendente | Teste | Em dev, use o login do app; não considere o fluxo pronto para produção |
 | 8. Emitir token (`client_credentials`) | Gerar token de serviço (sem usuário) | Teste | Quando validar integrações servidor-servidor |
 | 9. Usar o token nas APIs | Aplicar o token via Swagger/cURL | Teste | Todas as chamadas que forem exercitadas |
 
@@ -26,7 +26,7 @@ Este passo a passo foi escrito para quem está gerando tokens pela primeira vez.
    cd infraestrutura/dev
    docker compose up --build -d
    ```
-2. Abra `http://localhost:8080/` no navegador. Você deve ver a tela inicial do Keycloak com o botão **Administration Console**.
+2. Abra `https://localhost:8443/` no navegador. Você deve ver a tela inicial do Keycloak com o botão **Administration Console**.
 
 **Validação rápida (CLI)**
 ```bash
@@ -35,7 +35,7 @@ cd infraestrutura/dev
 docker compose ps eickrono-keycloak-dev
 
 # Alternativa: testa se o endpoint responde com HTTP 200
-curl -I http://localhost:8080
+curl --cacert certificados/backchannel-ca.crt -I https://localhost:8443
 ```
 
 ## 2. Entrar no console administrativo
@@ -54,7 +54,7 @@ REALM=eickrono
 
 # Garante que o Keycloak recebeu as credenciais administrativas
 docker exec -it eickrono-keycloak-dev /opt/keycloak/bin/kcadm.sh config credentials \
-  --server http://localhost:8080 \
+  --server https://localhost:8443 \
   --realm master \
   --user "$KEYCLOAK_ADMIN" \
   --password "$KEYCLOAK_ADMIN_PASSWORD"
@@ -79,20 +79,27 @@ docker exec -it eickrono-keycloak-dev /opt/keycloak/bin/kcadm.sh get realms/${RE
    - Mantenha **Client type = OpenID Connect**, o protocolo usado pelas APIs.
    - Clique em **Next**.
    - Na etapa **Capabilities**, configure da seguinte maneira:
-     - **Client authentication**: marque. Isso transforma o cliente em confidencial e obriga o uso de `client_secret`. Todas as integrações que acessam as APIs Eickrono devem ser confidenciais.
-     - **Standard flow**: marque apenas quando o login passa por navegador (Authorization Code + PKCE), como ocorre com o app Flutter abrindo a tela web. Para integrações servidor-servidor, deixe desmarcado.
-     - **Direct access grants**: marque se quiser habilitar `grant_type=password` para testes manuais via `curl`. Em produção evitamos esse fluxo, mas no ambiente `dev` é o caminho mais rápido para QA e depuração.
-     - **Service accounts roles**: marque se o cliente executa chamadas “sem usuário” (fluxo `client_credentials`) — padrão para rotinas internas e integrações backend.
+     - Para `app-flutter-*`, deixe **Client authentication** desmarcado: o app móvel é um cliente público e não pode guardar `client_secret`.
+     - **Standard flow**: habilite Authorization Code com PKCE para o login interativo do app.
+     - **Direct access grants**: não habilite em clientes novos. O realm atual ainda mantém essa opção por compatibilidade com o login legado, que usa `grant_type=password`; migrar esse fluxo é uma pendência crítica descrita em `seguranca_ecossistema_dev.md`.
+     - **Service accounts roles**: deixe desmarcado em `app-flutter-*`. Chamadas `client_credentials` exigem um cliente confidencial separado, usado apenas por um backend.
      - **Authorization**: deixe desmarcado. Esse recurso habilita políticas de autorização fina dentro do Keycloak (ABAC/RBAC). As APIs Eickrono já implementam suas próprias regras, então ativar aqui só adicionaria complexidade.
      - **Implicit flow**, **Device authorization grant** e demais opções especiais: mantenha desmarcadas, pois não são utilizadas no monorepo.
      - **OAuth 2.0 Device Authorization Grant**: continue desmarcado. Esse fluxo é pensado para dispositivos sem navegador completo (TVs, consoles), cenário que não atendemos hoje.
    - Clique em **Next** para revisar as demais abas:
-     - **Login settings**: você pode manter os valores padrão. Só altere se precisar forçar URLs específicas (ex.: `Valid redirect URIs` apontando para a aplicação). Para o app Flutter local, use `http://localhost/*` e `http://127.0.0.1/*` quando testar Authorization Code.
-     - **General settings**: valide que o `Root URL` e `Home URL` estão vazios (não precisamos deles). Mantenha `Standard Flow Enabled`, `Direct Access Grants Enabled`, `Service Accounts Enabled` conforme o que marcou na etapa anterior.
+     - **Login settings**: registre somente as URIs de retorno exatas configuradas no app. Para cliente nativo, permita HTTP apenas no callback de loopback quando esse for o mecanismo realmente usado.
+     - **General settings**: valide que o `Root URL` e `Home URL` estão vazios e que `Service Accounts Enabled` está desabilitado para `app-flutter-*`.
      - **Capability config**: confirme se os itens habilitados na primeira tela permanecem marcados. Não é necessário ativar mais nada aqui.
    - Por fim, clique em **Save**.
 
 **Comandos (criação/atualização via CLI)**
+
+O exemplo abaixo corresponde ao cliente público `app-flutter-local` já usado
+pelo login legado em dev. Ele mantém Direct Access Grants temporariamente para
+não interromper esse fluxo; não copie essa opção para um cliente novo nem para
+outro ambiente. A desativação depende da migração do login para PKCE descrita
+em `seguranca_ecossistema_dev.md`.
+
 ```bash
 REALM=eickrono
 CLIENT_ID=app-flutter-local
@@ -115,10 +122,10 @@ if [ -z "$CLIENT_UUID" ]; then
   "name": "${CLIENT_NAME}",
   "description": "${CLIENT_DESCRIPTION}",
   "protocol": "openid-connect",
-  "publicClient": false,
+  "publicClient": true,
   "standardFlowEnabled": true,
   "directAccessGrantsEnabled": true,
-  "serviceAccountsEnabled": true,
+  "serviceAccountsEnabled": false,
   "redirectUris": [
     "http://localhost/*",
     "http://127.0.0.1/*"
@@ -135,7 +142,7 @@ else
   "description": "${CLIENT_DESCRIPTION}",
   "standardFlowEnabled": true,
   "directAccessGrantsEnabled": true,
-  "serviceAccountsEnabled": true,
+  "serviceAccountsEnabled": false,
   "redirectUris": [
     "http://localhost/*",
     "http://127.0.0.1/*"
@@ -155,9 +162,13 @@ docker exec -it eickrono-keycloak-dev /opt/keycloak/bin/kcadm.sh get clients \
   --fields 'id,clientId,name,redirectUris,standardFlowEnabled,directAccessGrantsEnabled,serviceAccountsEnabled'
 ```
 
-## 4. Guardar o segredo do cliente (para client_credentials)
+## 4. Segredo de cliente servidor
 
-1. Ainda na página do cliente, clique na aba **Credentials**.
+`app-flutter-*` é público e não tem segredo. Para `client_credentials`, use um
+cliente confidencial separado, com service account e escopos mínimos; mantenha
+o segredo apenas no backend/cofre. Nunca copie segredo de serviço para o app.
+
+1. Na página do cliente confidencial do backend, clique na aba **Credentials**.
 2. Em **Client secret**, clique em **Copy** para copiar o valor existente ou em **Regenerate** para criar um novo.
 3. Salve o segredo em algum local temporário. Ele será necessário para chamadas com `client_credentials`.
 
@@ -324,12 +335,16 @@ docker exec -it eickrono-keycloak-dev /opt/keycloak/bin/kcadm.sh get "users/${US
   --fields roles
 ```
 
-## 7. Emitir token com `grant_type=password`
+## 7. Registro do fluxo legado com `grant_type=password`
 
-Use quando quiser simular um usuário real com login e senha.
+Os comandos desta seção ficam apenas como registro do fluxo legado; não os
+execute nem substitua os exemplos por credenciais. A senha na linha de comando
+pode ficar no histórico do shell ou ser visível no processo. O RFC 9700
+determina que ROPC não deve ser usado; não copie esse grant para o app nem para
+produção. O login humano ainda precisa migrar para Authorization Code com PKCE.
 
 ```bash
-curl -X POST http://localhost:8080/realms/eickrono/protocol/openid-connect/token \
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -X POST https://localhost:8443/realms/eickrono/protocol/openid-connect/token \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   -d 'client_id=app-flutter-local' \
   -d 'grant_type=password' \
@@ -338,14 +353,14 @@ curl -X POST http://localhost:8080/realms/eickrono/protocol/openid-connect/token
   -d 'scope=openid contas:ler identidade:ler'
 ```
 
-- Substitua `<usuario_ou_email>` e `<senha>` pelos valores definidos na etapa 6. Se o realm estiver configurado para login por e-mail, use `teste.dev@exemplo.com`.
-- Se precisar solicitar escopos adicionais, inclua na lista separada por espaço.
-- O retorno conterá `access_token`, `refresh_token`, `expires_in` etc. Copie o valor do `access_token`.
-- Caso receba `invalid_grant` ou a mensagem “Account is not fully set up”, confirme no console se o usuário tem e-mail verificado, nome/sobrenome preenchidos e nenhuma *required action* pendente; ajuste e repita a requisição.
+O trecho acima não é um procedimento de teste. Para obter token humano durante
+a migração, use o login do app; para tokens de serviço, use a seção
+`client_credentials` deste guia.
 
-**Validação**
+O exemplo de validação abaixo também é mantido apenas como registro histórico;
+não o execute nem forneça uma senha real nas variáveis do shell.
 ```bash
-RESPONSE=$(curl -s http://localhost:8080/realms/eickrono/protocol/openid-connect/token \
+RESPONSE=$(curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -s https://localhost:8443/realms/eickrono/protocol/openid-connect/token \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   -d 'client_id=app-flutter-local' \
   -d 'grant_type=password' \
@@ -357,23 +372,25 @@ ACCESS_TOKEN=$(echo "$RESPONSE" | jq -r '.access_token')
 echo "Token emitido? $( [ -n "$ACCESS_TOKEN" ] && echo SIM || echo NAO )"
 
 # Testa um endpoint protegido usando o token
-curl -s -o /dev/null -w '%{http_code}\n' \
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-  http://127.0.0.1:8081/actuator/health
+  https://127.0.0.1:8081/actuator/health
 
 # Se o endpoint acima exigir autenticacao diferente, teste uma rota funcional da API (ex.: /api/conta/vinculos-organizacionais) para validar os escopos.
 ```
 
 ## 8. Emitir token com `grant_type=client_credentials`
 
-Use quando o serviço não tem usuário humano (ex.: integração servidor-servidor).
+Use somente para integração servidor-servidor. Substitua as variáveis abaixo por
+um cliente confidencial provisionado para o serviço e nunca use `app-flutter-*`.
 
 ```bash
-CLIENT_SECRET='<copie_da_aba_Credentials>'
-curl -X POST http://localhost:8080/realms/eickrono/protocol/openid-connect/token \
+SERVICE_CLIENT_ID='<cliente_confidencial_do_backend>'
+SERVICE_CLIENT_SECRET='<segredo_do_backend>'
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -X POST https://localhost:8443/realms/eickrono/protocol/openid-connect/token \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'client_id=app-flutter-local' \
-  -d "client_secret=${CLIENT_SECRET}" \
+  -d "client_id=${SERVICE_CLIENT_ID}" \
+  -d "client_secret=${SERVICE_CLIENT_SECRET}" \
   -d 'grant_type=client_credentials' \
   -d 'scope=openid contas:ler identidade:ler'
 ```
@@ -383,10 +400,10 @@ curl -X POST http://localhost:8080/realms/eickrono/protocol/openid-connect/token
 
 **Validação**
 ```bash
-SERVICE_RESPONSE=$(curl -s http://localhost:8080/realms/eickrono/protocol/openid-connect/token \
+SERVICE_RESPONSE=$(curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -s https://localhost:8443/realms/eickrono/protocol/openid-connect/token \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'client_id=app-flutter-local' \
-  -d "client_secret=${NEW_SECRET:-$CLIENT_SECRET}" \
+  -d "client_id=${SERVICE_CLIENT_ID}" \
+  -d "client_secret=${SERVICE_CLIENT_SECRET}" \
   -d 'grant_type=client_credentials' \
   -d 'scope=openid contas:ler identidade:ler')
 
@@ -396,14 +413,14 @@ echo "Token de serviço emitido? $( [ -n "$SERVICE_TOKEN" ] && echo SIM || echo 
 # Verifica acesso a um endpoint que aceita escopo de serviço
 curl -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer ${SERVICE_TOKEN}" \
-  http://localhost:8082/actuator/health
+  http://localhost:18082/actuator/health
 
 # Se o health ainda responder 401, valide se o serviço está em execução ou teste um endpoint que realmente exija os escopos `contas:ler`/`identidade:ler`.
 ```
 
 ## 9. Usar o token para testar as APIs
 
-1. Abra o Swagger desejado (`http://127.0.0.1:8081/swagger-ui/index.html` para Autenticacao, `http://127.0.0.1:8082/swagger-ui/index.html` para Contas).
+1. Abra o Swagger desejado (`https://127.0.0.1:8081/swagger-ui/index.html` para Autenticacao, `http://127.0.0.1:18082/swagger-ui/index.html` para Contas).
 2. Clique no botão **Authorize** (cadeado).
 3. Selecione `bearer-jwt` e preencha com `Bearer <access_token>`.
 4. Clique em **Authorize**. A partir daí, todas as chamadas feitas pelo Swagger usarão o token informado.
@@ -412,18 +429,18 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 **Comandos**
 ```bash
 # Reutiliza o ACCESS_TOKEN ou SERVICE_TOKEN obtido acima
-curl -H "Authorization: Bearer ${ACCESS_TOKEN}" http://127.0.0.1:8081/api/conta/vinculos-organizacionais
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -H "Authorization: Bearer ${ACCESS_TOKEN}" https://127.0.0.1:8081/api/conta/vinculos-organizacionais
 
 # Para a API de contas:
-curl -H "Authorization: Bearer ${SERVICE_TOKEN}" http://localhost:8082/contas
+curl -H "Authorization: Bearer ${SERVICE_TOKEN}" http://localhost:18082/contas
 ```
 
 **Validação**
 ```bash
 # Verifica se a chamada retornou HTTP 200
-curl -s -o /dev/null -w '%{http_code}\n' \
+curl --cacert infraestrutura/dev/certificados/backchannel-ca.crt -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-  http://127.0.0.1:8081/api/conta/vinculos-organizacionais
+  https://127.0.0.1:8081/api/conta/vinculos-organizacionais
 ```
 
 ## 10. Adaptando para staging (`stg`)
@@ -450,11 +467,12 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 5. **Atualize as requisições `curl`**
    ```bash
-   CLIENT_SECRET='<segredo_de_stg>'
+   SERVICE_CLIENT_ID='<cliente_confidencial_de_stg>'
+   SERVICE_CLIENT_SECRET='<segredo_do_backend_em_stg>'
    curl -X POST https://oidc-stg.eickrono.store/realms/eickrono/protocol/openid-connect/token \
      -H 'Content-Type: application/x-www-form-urlencoded' \
-     -d 'client_id=app-flutter-stg' \
-     -d "client_secret=${CLIENT_SECRET}" \
+     -d "client_id=${SERVICE_CLIENT_ID}" \
+     -d "client_secret=${SERVICE_CLIENT_SECRET}" \
      -d 'grant_type=client_credentials' \
      -d 'scope=openid contas:ler identidade:ler'
    ```

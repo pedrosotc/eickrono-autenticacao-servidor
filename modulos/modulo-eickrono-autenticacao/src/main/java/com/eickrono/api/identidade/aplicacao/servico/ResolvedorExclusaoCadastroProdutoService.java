@@ -1,7 +1,7 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.apresentacao.dto.admin.BloqueioExclusaoCadastroProdutoApiResposta;
-import com.eickrono.api.identidade.apresentacao.dto.admin.ItemPlanoExclusaoCadastroProdutoApiResposta;
+import com.eickrono.api.identidade.aplicacao.resultado.BloqueioExclusaoCadastroProdutoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.ItemPlanoExclusaoCadastroProdutoResultado;
 import java.util.List;
 
 public interface ResolvedorExclusaoCadastroProdutoService {
@@ -16,7 +16,7 @@ public interface ResolvedorExclusaoCadastroProdutoService {
             final String correlacaoId) {
         return new ResultadoExecucao(
                 List.of(),
-                List.of(new BloqueioExclusaoCadastroProdutoApiResposta(
+                List.of(new BloqueioExclusaoCadastroProdutoResultado(
                         "EICKRONO_PRODUTO",
                         "execucao_produto_nao_implementada",
                         "O resolvedor do produto ainda nao implementa execucao real."
@@ -25,15 +25,24 @@ public interface ResolvedorExclusaoCadastroProdutoService {
     }
 
     record Resultado(
-            List<ItemPlanoExclusaoCadastroProdutoApiResposta> acoes,
-            List<ItemPlanoExclusaoCadastroProdutoApiResposta> preservados,
-            List<BloqueioExclusaoCadastroProdutoApiResposta> bloqueios
+            List<ItemPlanoExclusaoCadastroProdutoResultado> acoes,
+            List<ItemPlanoExclusaoCadastroProdutoResultado> preservados,
+            List<BloqueioExclusaoCadastroProdutoResultado> bloqueios
     ) {
+        public Resultado {
+            acoes = List.copyOf(acoes);
+            preservados = List.copyOf(preservados);
+            bloqueios = List.copyOf(bloqueios);
+        }
     }
 
     record ResultadoExecucao(
-            List<ItemPlanoExclusaoCadastroProdutoApiResposta> acoesExecutadas,
-            List<BloqueioExclusaoCadastroProdutoApiResposta> bloqueios
+            List<ItemPlanoExclusaoCadastroProdutoResultado> acoesExecutadas,
+            List<BloqueioExclusaoCadastroProdutoResultado> bloqueios
     ) {
+        public ResultadoExecucao {
+            acoesExecutadas = List.copyOf(acoesExecutadas);
+            bloqueios = List.copyOf(bloqueios);
+        }
     }
 }

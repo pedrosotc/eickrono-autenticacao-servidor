@@ -5,9 +5,9 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
-import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
+import com.eickrono.api.identidade.aplicacao.excecao.SegurancaAplicativoReprovadaException;
+import com.eickrono.api.identidade.aplicacao.comando.AvaliacaoSegurancaAplicativoComando;
 import com.eickrono.api.identidade.aplicacao.modelo.AvaliacaoSegurancaAplicativoRealizada;
-import com.eickrono.api.identidade.apresentacao.dto.fluxo.SegurancaAplicativoApiRequest;
 import com.eickrono.api.identidade.infraestrutura.configuracao.AtestacaoAppProperties;
 import com.eickrono.api.identidade.infraestrutura.configuracao.SegurancaAplicativoProperties;
 import java.util.List;
@@ -51,7 +51,7 @@ class AvaliacaoSegurancaAplicativoServiceTest {
                 auditoriaService
         );
 
-        SegurancaAplicativoApiRequest request = new SegurancaAplicativoApiRequest(
+        AvaliacaoSegurancaAplicativoComando request = new AvaliacaoSegurancaAplicativoComando(
                 "ANDROID",
                 "GOOGLE_PLAY_INTEGRITY",
                 true,
@@ -65,8 +65,7 @@ class AvaliacaoSegurancaAplicativoServiceTest {
                 50,
                 "com.eickrono.thimisu",
                 null,
-                null,
-                "abc"
+                null
         );
 
         AvaliacaoSegurancaAplicativoRealizada avaliacao = service.avaliar(
@@ -101,7 +100,7 @@ class AvaliacaoSegurancaAplicativoServiceTest {
                 auditoriaService
         );
 
-        SegurancaAplicativoApiRequest request = new SegurancaAplicativoApiRequest(
+        AvaliacaoSegurancaAplicativoComando request = new AvaliacaoSegurancaAplicativoComando(
                 "IOS",
                 "APPLE_APP_ATTEST",
                 false,
@@ -115,12 +114,11 @@ class AvaliacaoSegurancaAplicativoServiceTest {
                 95,
                 null,
                 "com.eickrono.thimisu.invalido",
-                "TEAM99999",
-                null
+                "TEAM99999"
         );
 
-        FluxoPublicoException exception =
-                (FluxoPublicoException) org.assertj.core.api.Assertions.catchThrowable(() -> service.avaliar(
+        SegurancaAplicativoReprovadaException exception =
+                (SegurancaAplicativoReprovadaException) org.assertj.core.api.Assertions.catchThrowable(() -> service.avaliar(
                         "cadastro",
                         "eickrono-thimisu-app",
                         "IOS",
@@ -129,8 +127,7 @@ class AvaliacaoSegurancaAplicativoServiceTest {
                 ));
 
         assertThat(exception).isNotNull();
-        assertThat(exception.getCodigo()).isEqualTo("seguranca_aplicativo_reprovada");
-        assertThat(exception.getDetalhes()).containsKey("scoreRisco");
+        assertThat(exception.detalhes()).containsKey("scoreRisco");
 
         verify(auditoriaService).registrarEvento(
                 eq("SEGURANCA_APP_CADASTRO"),

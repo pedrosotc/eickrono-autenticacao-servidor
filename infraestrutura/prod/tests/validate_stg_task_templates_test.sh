@@ -28,7 +28,8 @@ assert_equals() {
 
 test_default_validation_passes() {
   local output
-  output="$("$SCRIPT_UNDER_TEST")"
+  output="$(DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN=arn:aws:secretsmanager:sa-east-1:000000000000:secret:swagger-test \
+    "$SCRIPT_UNDER_TEST")"
   assert_equals "ok" "$output"
 }
 
@@ -56,6 +57,7 @@ export IDENTIDADE_DB_HOST=identidade-db-interno.stg.eickrono.internal
 export IDENTIDADE_DB_NAME=eickrono_identidade_stg_v2
 export IDENTIDADE_DB_USERNAME=identidade_app
 export IDENTIDADE_DB_PASSWORD_SECRET_ARN=arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/identidade/db-password-XYZ
+export DOCUMENTACAO_SWAGGER_SENHA_SECRET_ARN=arn:aws:secretsmanager:sa-east-1:000000000000:secret:swagger-test
 export THIMISU_DB_HOST=thimisu-db-interno.stg.eickrono.internal
 export THIMISU_DB_NAME=eickrono_thimisu_stg_v2
 export THIMISU_DB_USERNAME=thimisu_app

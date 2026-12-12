@@ -6,12 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.eickrono.api.identidade.aplicacao.excecao.EntregaIntegracaoProdutoException;
-import com.eickrono.api.identidade.aplicacao.modelo.PendenciaIntegracaoProduto;
-import com.eickrono.api.identidade.infraestrutura.configuracao.ConfiguradorRestTemplateBackchannelMtls;
-import com.eickrono.api.identidade.infraestrutura.configuracao.IntegracaoInternaProperties;
-import com.eickrono.api.identidade.infraestrutura.configuracao.PerfilDominioBackchannelProperties;
-import com.eickrono.api.identidade.infraestrutura.integracao.ClienteTokenBackchannelPerfilKeycloak;
-import com.eickrono.api.identidade.infraestrutura.integracao.ExecutorPendenciaIntegracaoProdutoHttp;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoIntegracaoInterna;
+import com.eickrono.api.identidade.dominio.modelo.PendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.adaptador.saida.integracao.ConfiguradorRestTemplateBackchannelMtls;
+import com.eickrono.api.identidade.adaptador.saida.integracao.PerfilDominioBackchannelProperties;
+import com.eickrono.api.identidade.adaptador.saida.integracao.ClienteTokenBackchannelPerfilKeycloak;
+import com.eickrono.api.identidade.adaptador.saida.integracao.ExecutorPendenciaIntegracaoProdutoHttp;
 import java.io.IOException;
 import java.util.UUID;
 import okhttp3.mockwebserver.MockResponse;
@@ -49,8 +49,13 @@ class ExecutorPendenciaIntegracaoProdutoHttpTest {
 
         PerfilDominioBackchannelProperties perfil = new PerfilDominioBackchannelProperties();
         perfil.setUrlBase(server.url("/").toString());
-        IntegracaoInternaProperties interna = new IntegracaoInternaProperties();
-        interna.setSegredo("segredo-interno");
+        ConfiguracaoIntegracaoInterna interna = new ConfiguracaoIntegracaoInterna(
+                "segredo-interno",
+                "eickrono-autenticacao-interno",
+                "thimisu-backend",
+                "eickrono-keycloak",
+                java.util.List.of("thimisu-backend", "eickrono-autenticacao-interno")
+        );
 
         executor = new ExecutorPendenciaIntegracaoProdutoHttp(
                 builder,

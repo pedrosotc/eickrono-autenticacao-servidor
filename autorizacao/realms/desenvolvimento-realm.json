@@ -269,6 +269,235 @@
         "display.on.consent.screen": "true",
         "consent.screen.text": "Permite leitura das contas"
       }
+    },
+    {
+      "name": "cofre:escrever",
+      "description": "Autoriza um serviço interno a gravar segredos sob sua identidade técnica no Cofre.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cofre:ler",
+      "description": "Autoriza um serviço interno a consultar segredos sob sua identidade técnica no Cofre.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "radar:ocorrencias:criar",
+      "description": "Autoriza o Cofre a enviar ocorrências sanitizadas ao Radar.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "pagamentos:operar",
+      "description": "Autoriza um serviço interno aprovado a operar as rotas gerais da API de Pagamentos.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:entitlement:consultar",
+      "description": "Autoriza o backend THIMISU a consultar somente o estado mínimo de entitlement.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:entitlement:identificadores:emitir",
+      "description": "Autoriza o backend THIMISU a emitir identificadores opacos de conta para compras de lojas móveis.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:loja:compras:conferir",
+      "description": "Autoriza o backend THIMISU a conferir compras de loja e validar o vínculo da conta autenticada.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:loja:google:administrar",
+      "description": "Autoriza um cliente técnico isolado a administrar operações do Google Play no serviço de Pagamentos.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:loja:catalogo:administrar",
+      "description": "Autoriza o cliente Swagger de desenvolvimento a provisionar referências imutáveis de produtos das lojas no serviço de Pagamentos.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cofre:excluir",
+      "description": "Autoriza um serviço interno a excluir segredos sob sua identidade técnica no Cofre.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pagamentos:webhooks:consultar",
+      "description": "Autoriza somente a consulta de metadados de falhas terminais de webhooks Stripe.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-pagamento-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "eickrono-pagamento-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "roles": {
@@ -558,7 +787,9 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "frontchannelLogout": false,
-      "attributes": {},
+      "attributes": {
+        "tls.client.certificate.bound.access.tokens": "true"
+      },
       "protocolMappers": [
         {
           "name": "aud-api-identidade",
@@ -614,7 +845,13 @@
         "address",
         "phone",
         "offline_access",
-        "microprofile-jwt"
+        "microprofile-jwt",
+        "pagamentos:entitlement:consultar",
+        "pagamentos:entitlement:identificadores:emitir",
+        "pagamentos:loja:compras:conferir",
+        "cofre:ler",
+        "cofre:escrever",
+        "cofre:excluir"
       ],
       "defaultClientScopes": [
         "web-origins",
@@ -677,6 +914,36 @@
         "email"
       ],
       "secret": "${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_INTERNO_SECRET}"
+    },
+    {
+      "clientId": "eickrono-autenticacao-admin",
+      "name": "Administracao limitada da API de Autenticacao",
+      "description": "Cliente servidor-servidor exclusivo para operações administrativas limitadas ao realm Eickrono.",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_ADMIN_SECRET}"
     },
     {
       "clientId": "eickrono-keycloak",
@@ -833,6 +1100,242 @@
         "email"
       ],
       "secret": "CHANGE_ME"
+    },
+    {
+      "clientId": "eickrono-radar",
+      "name": "API Radar",
+      "description": "Resource server da API interna do Radar.",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ]
+    },
+    {
+      "clientId": "eickrono-cofre-servidor",
+      "name": "Cofre Radar dev",
+      "description": "Identidade de serviço do Cofre para registrar ocorrências no Radar.",
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_COFRE_RADAR_SECRET}",
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "radar:ocorrencias:criar"
+      ],
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-radar",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-radar",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "eickrono-cofre-provisionador-dev",
+      "name": "Provisionador Cofre dev",
+      "description": "Identidade restrita de provisionamento do Cofre em desenvolvimento.",
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_COFRE_PROVISIONADOR_SECRET}",
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "cofre:escrever"
+      ],
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "eickrono-pagamento-cofre",
+      "name": "Pagamentos Cofre dev",
+      "description": "Identidade de serviço de Pagamentos; solicita escopo de leitura ou gravação somente em operações específicas do Cofre.",
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_COFRE_SECRET}",
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "cofre:ler",
+        "cofre:escrever"
+      ],
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [
+        {
+          "name": "aud-eickrono-cofre-servidor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "eickrono-cofre-servidor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "eickrono-pagamento-servidor",
+      "name": "Pagamentos - Identidade",
+      "description": "Cliente servidor-servidor exclusivo para resolver a referência canônica de uma pessoa na API Identidade.",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {},
+      "protocolMappers": [
+        {
+          "name": "aud-api-identidade-eickrono",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "api-identidade-eickrono",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "optionalClientScopes": [],
+      "defaultClientScopes": [],
+      "secret": "${KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_SERVIDOR_SECRET}"
+    },
+    {
+      "clientId": "suporte-pagamentos",
+      "name": "Suporte Pagamentos",
+      "description": "Cliente de serviço separado para consulta operacional somente leitura de falhas Stripe.",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {
+        "tls.client.certificate.bound.access.tokens": "true"
+      },
+      "protocolMappers": [],
+      "optionalClientScopes": [
+        "pagamentos:webhooks:consultar"
+      ],
+      "defaultClientScopes": [],
+      "secret": "${KEYCLOAK_CLIENT_SUPORTE_PAGAMENTOS_SECRET}"
+    },
+    {
+      "clientId": "pagamento-swagger-dev",
+      "name": "Swagger Pagamentos Dev",
+      "description": "Cliente técnico local para testar manualmente as rotas gerais do Eickrono Pagamentos em desenvolvimento.",
+      "enabled": true,
+      "clientAuthenticatorType": "client-x509",
+      "publicClient": false,
+      "bearerOnly": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {
+        "tls.client.certificate.bound.access.tokens": "true",
+        "x509.allow.regex.pattern.comparison": "false",
+        "x509.subjectdn": "OU=Desenvolvimento,O=Eickrono,CN=pagamento-swagger-dev",
+        "x509.casubjectdn": "OU=Desenvolvimento,O=Eickrono,CN=eickrono-backchannel-dev-ca"
+      },
+      "protocolMappers": [],
+      "optionalClientScopes": [
+        "pagamentos:operar",
+        "pagamentos:loja:catalogo:administrar"
+      ],
+      "defaultClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-eickrono-autenticacao-admin",
+      "enabled": true,
+      "serviceAccountClientId": "eickrono-autenticacao-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "query-users",
+          "view-users"
+        ]
+      }
     }
   ]
 }

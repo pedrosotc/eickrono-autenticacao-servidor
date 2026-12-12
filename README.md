@@ -16,6 +16,19 @@ Na arquitetura do ecossistema, a divisão correta é:
 - `eickrono-identidade-servidor`: serviço de identidade e contexto canônico, ainda usado em partes da migração e do backchannel;
 - `eickrono-contas-servidor`: API de contas.
 
+## Emissão de JWT e token do dispositivo
+
+Há dois serviços Docker distintos na stack: `eickrono-keycloak` é o servidor
+Keycloak, e `eickrono-autenticacao` é a API Java que coordena fluxos e expõe
+endpoints. O JAR `modulo-eickrono-keycloak` é uma extensão carregada pelo
+servidor Keycloak; não é um segundo emissor. Portanto, no fluxo atual existe um
+emissor OIDC/JWT: o Keycloak. A API de Autenticação não mantém outro assinador
+de access tokens. O `X-Device-Token` é uma credencial opaca separada, gerada
+pela Identidade; ele não é JWT. O Cofre usa JWTs de serviço emitidos pelo mesmo
+Keycloak, com audiência/escopos próprios e mTLS. Consulte o [mapa de segurança
+do ambiente dev](documentacao/seguranca_ecossistema_dev.md) para as fronteiras,
+portas e limitações atuais.
+
 ## Decisão estrutural aprovada
 
 O alvo arquitetural aprovado para `eickrono-autenticacao-servidor` é este:
@@ -167,6 +180,7 @@ Use esse guia antes de abrir documentos especializados. Depois consulte:
 - `documentacao/guia-seguranca-app-movel.md`: sinais locais do app, atestação e decisão de risco no backend
 - `documentacao/guia-desenvolvimento.md`: ambiente local, `MailHog`, Docker e rotina de desenvolvimento
 - `documentacao/guia-mtls.md`: malha `mTLS` do backchannel e geração de certificados
+- `documentacao/seguranca_ecossistema_dev.md`: emissor de JWT, certificados mTLS, portas Docker e limitações conhecidas
 - `documentacao/guia-operacao-producao.md`: runtime, operação e observabilidade
 - `documentacao/padrao-codigos-erro-correlacao-observabilidade.md`: padrão canônico de `error_code`, `flow_id`, logs mascarados, traces e auditoria
 - `documentacao/guia-cloudflare-tunnel-google-keycloak-dev.md`: exposição temporária do Keycloak local para Google OAuth brokerado
@@ -347,6 +361,20 @@ do ambiente compartilhado na AWS está em
 `stg` representa staging na AWS. `hml` representa homologação local/simulada no
 computador do desenvolvedor, usando Docker e bancos locais separados.
 
+Para usar o backend Thimisu em `hml`, suba primeiro a Autenticação com
+`make up-hml`. Esse Compose cria a rede Docker interna `eickrono-interno-hml`;
+os dois serviços se chamam pelo DNS dessa rede e as portas mTLS de backchannel
+não são publicadas no host. As portas HML usadas pelo computador e pelo iPhone
+ficam vinculadas a `127.0.0.1` e ao endereço definido em `HML_BIND_ADDRESS`.
+Atualize esse endereço quando mudar a interface local. Keycloak, Autenticação,
+Identidade, Contas e Thimisu atendem os listeners HML em HTTPS; os backchannels
+Autenticação–Identidade e Autenticação–Thimisu continuam em mTLS na porta interna
+8443, sem publicação no host. Gere os certificados com o mesmo IPv4 de
+`HML_BIND_ADDRESS` e instale `infraestrutura/hml/certificados/backchannel-ca.crt`
+no iPhone de teste, habilitando a confiança total da CA em Ajustes > Geral > Sobre
+> Ajustes de Confiança de Certificados. O truststore de saída Java mantém as CAs
+públicas e adiciona a CA local; o truststore mTLS continua restrito à CA HML.
+
 Em `dev`, `hml` e `stg`, o `docker compose` inclui `MailHog` para testes locais de e-mail:
 
 - `dev`: SMTP `localhost:1025`, UI `http://localhost:8025`
@@ -372,26 +400,38 @@ O `docker compose` local usa PostgreSQL já existente no ambiente local, com ban
 - `hml` identidade: `jdbc:postgresql://localhost:5432/eickrono_identidade_hml`
 - `hml` contas: `jdbc:postgresql://localhost:5432/eickrono_contas_hml`
 - `hml` Thimisu: `jdbc:postgresql://localhost:5432/eickrono_thimisu_hml`
-- `hml` avatares: storage local no volume Docker `identidade_avatar_hml`, leitura publica em `http://localhost:19084/identidade/avatares/publicos`
+- `hml` avatares: storage local no volume Docker `identidade_avatar_hml`, leitura publica em `https://localhost:19084/identidade/avatares/publicos`
 - `stg` Keycloak: `jdbc:postgresql://localhost:5432/keycloak_stg`
+- `stg` autenticacao: `jdbc:postgresql://localhost:5432/eickrono_autenticacao_stg`, Flyway em `autenticacao` e entidades legadas em `public`
 - `stg` identidade: `jdbc:postgresql://localhost:5432/eickrono_identidade_stg`
 - `stg` contas: `jdbc:postgresql://localhost:5432/eickrono_contas_stg`
+
+### Trilhas Flyway da autenticacao
+
+- `db/migration-legado`: histórico imutável V1–V43 usado por `dev`, `hml` e testes que criam banco vazio;
+- `db/migration-autenticacao`: histórico compacto V1–V13 do banco de autenticação extraído, usado por `stg` e `prod`;
+- `db/migration-comum`: migrações incrementais compartilhadas a partir da V44.
+
+Não misture as duas primeiras trilhas e não apague `flyway_schema_history`. Um
+banco já versionado recebe somente a trilha correspondente ao seu histórico e a
+trilha comum. Antes de `repair`, gere um dump restaurável e valide a migração em
+um clone do banco.
 
 ## Swagger
 
 - API autenticacao `dev`: `http://127.0.0.1:8081/swagger-ui/index.html`
 - API autenticacao `dev` OpenAPI: `http://127.0.0.1:8081/v3/api-docs`
 - API publica de avatares `dev`: `http://localhost:8084/identidade/avatares/publicos`
-- API autenticacao `hml`: `http://localhost:19081/swagger-ui/index.html`
-- API autenticacao `hml` OpenAPI: `http://localhost:19081/v3/api-docs`
-- API identidade `stg`: `http://localhost:18081/swagger-ui/index.html`
-- API identidade `stg` OpenAPI: `http://localhost:18081/v3/api-docs`
+- API autenticacao `hml`: `https://localhost:19081/swagger-ui/index.html`
+- API autenticacao `hml` OpenAPI: `https://localhost:19081/v3/api-docs`
+- API identidade `stg`: `https://localhost:18081/swagger-ui/index.html`
+- API identidade `stg` OpenAPI: `https://localhost:18081/v3/api-docs`
 - API contas `dev`: `http://localhost:8082/swagger-ui/index.html`
 - API contas `dev` OpenAPI: `http://localhost:8082/v3/api-docs`
-- API contas `hml`: `http://localhost:19082/swagger-ui/index.html`
-- API contas `hml` OpenAPI: `http://localhost:19082/v3/api-docs`
-- API contas `stg`: `http://localhost:18082/swagger-ui/index.html`
-- API contas `stg` OpenAPI: `http://localhost:18082/v3/api-docs`
+- API contas `hml`: `https://localhost:19082/swagger-ui/index.html`
+- API contas `hml` OpenAPI: `https://localhost:19082/v3/api-docs`
+- API contas `stg`: `https://localhost:18082/swagger-ui/index.html`
+- API contas `stg` OpenAPI: `https://localhost:18082/v3/api-docs`
 
 Proteção:
 

@@ -19,7 +19,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import com.eickrono.api.identidade.dominio.modelo.MotivoRevogacaoToken;
 import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
@@ -29,6 +28,7 @@ import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
 import com.eickrono.api.identidade.aplicacao.servico.ResultadoValidacaoTokenDispositivo;
 import com.eickrono.api.identidade.aplicacao.servico.StatusValidacaoTokenDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.entrada.ValidarTokenDispositivoPortaEntrada;
 
 import jakarta.servlet.ServletException;
 
@@ -242,15 +242,11 @@ class DeviceTokenFilterTest {
                 agora);
     }
 
-    private static class TokenDispositivoServiceStub extends com.eickrono.api.identidade.aplicacao.servico.TokenDispositivoService {
+    private static class TokenDispositivoServiceStub implements ValidarTokenDispositivoPortaEntrada {
 
         private ResultadoValidacaoTokenDispositivo resultado =
                 new ResultadoValidacaoTokenDispositivo(StatusValidacaoTokenDispositivo.INVALIDO, null);
         private Optional<String> ultimoUsuario = Optional.empty();
-
-        TokenDispositivoServiceStub() {
-            super(null, new com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties(), Clock.systemUTC());
-        }
 
         void configurarResultado(ResultadoValidacaoTokenDispositivo resultado) {
             this.resultado = resultado;
@@ -267,15 +263,8 @@ class DeviceTokenFilterTest {
         }
 
         @Override
-        public TokenEmitido emitirToken(RegistroDispositivo registro,
-                                        DispositivoIdentidade dispositivo,
-                                        String usuarioSub) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void revogarTokensAtivos(String usuarioSub, MotivoRevogacaoToken motivo) {
-            throw new UnsupportedOperationException();
+        public ResultadoValidacaoTokenDispositivo validarTokenSemUsuario(String tokenClaro) {
+            return resultado;
         }
     }
 }

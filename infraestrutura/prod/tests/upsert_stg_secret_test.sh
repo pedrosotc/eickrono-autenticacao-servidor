@@ -54,11 +54,11 @@ test_dry_run_with_literal_reports_metadata_without_exposing_value() {
     --profile Codex-cli_aws \
     --dry-run)"
 
-  assert_contains "$output" "SECRET_ID=/eickrono/stg/test/secret-nao-existente-username"
+  assert_contains "$output" "SECRET_ID_CONFIGURED=sim"
   assert_contains "$output" "VALUE_MODE=literal"
   assert_contains "$output" "VALUE_LENGTH=19"
-  assert_contains "$output" "ACTION=create-secret"
-  assert_contains "$output" "aws --profile Codex-cli_aws secretsmanager create-secret"
+  assert_contains "$output" "SECRET_EXISTS=nao-verificado"
+  assert_contains "$output" "ACTION=upsert-secret"
   if [[ "$output" == *"usuario@example.com"* ]]; then
     fail "o valor secreto nao deveria aparecer na saida do dry-run"
   fi
@@ -73,10 +73,11 @@ test_dry_run_with_file_reports_length_and_does_not_expose_secret() {
     --value-file "$tmpfile" \
     --dry-run)"
 
-  assert_contains "$output" "SECRET_ID=/eickrono/stg/test/secret-nao-existente-password"
+  assert_contains "$output" "SECRET_ID_CONFIGURED=sim"
   assert_contains "$output" "VALUE_MODE=file"
   assert_contains "$output" "VALUE_LENGTH=20"
-  assert_contains "$output" "ACTION=create-secret"
+  assert_contains "$output" "SECRET_EXISTS=nao-verificado"
+  assert_contains "$output" "ACTION=upsert-secret"
   if [[ "$output" == *"senha-app-exemplo-01"* ]]; then
     fail "o valor secreto nao deveria aparecer na saida do dry-run"
   fi

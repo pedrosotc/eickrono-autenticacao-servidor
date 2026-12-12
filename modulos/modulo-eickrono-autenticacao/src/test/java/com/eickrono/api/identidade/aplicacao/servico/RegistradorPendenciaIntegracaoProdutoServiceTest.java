@@ -1,16 +1,18 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ProvisionamentoPerfilSistemaProdutoRequestPayload;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SerializarProvisionamentoPerfilSistemaPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.aplicacao.modelo.NovaPendenciaIntegracaoProduto;
+import com.eickrono.api.identidade.dominio.modelo.NovaPendenciaIntegracaoProduto;
 import com.eickrono.api.identidade.dominio.modelo.CadastroConta;
 import com.eickrono.api.identidade.dominio.modelo.CanalValidacaoTelefoneCadastro;
 import com.eickrono.api.identidade.dominio.modelo.TipoPessoaCadastro;
 import com.eickrono.api.identidade.dominio.repositorio.PendenciaIntegracaoProdutoRepositorio;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -32,13 +34,16 @@ class RegistradorPendenciaIntegracaoProdutoServiceTest {
     private PendenciaIntegracaoProdutoRepositorio repositorio;
 
     @Mock
-    private SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService;
 
     @Mock
-    private ObjectMapper objectMapper;
+    private SerializarProvisionamentoPerfilSistemaPortaSaida serializador;
 
     @Captor
     private ArgumentCaptor<NovaPendenciaIntegracaoProduto> pendenciaCaptor;
+
+    @Captor
+    private ArgumentCaptor<ProvisionamentoPerfilSistemaProdutoRequestPayload> payloadCaptor;
 
     private RegistradorPendenciaIntegracaoProdutoService service;
 
@@ -47,14 +52,14 @@ class RegistradorPendenciaIntegracaoProdutoServiceTest {
         service = new RegistradorPendenciaIntegracaoProdutoService(
                 repositorio,
                 sincronizacaoModeloMultiappService,
-                objectMapper,
+                serializador,
                 Clock.fixed(Instant.parse("2026-05-03T13:00:00Z"), ZoneOffset.UTC)
         );
     }
 
     @Test
     @DisplayName("deve registrar pendencia de provisionamento do perfil do sistema")
-    void deveRegistrarPendenciaDeProvisionamentoDoPerfilDoSistema() throws Exception {
+    void deveRegistrarPendenciaDeProvisionamentoDoPerfilDoSistema() {
         CadastroConta cadastroConta = new CadastroConta(
                 UUID.fromString("11111111-1111-1111-1111-111111111111"),
                 "sub-ana",
@@ -81,7 +86,7 @@ class RegistradorPendenciaIntegracaoProdutoServiceTest {
                 "eickrono-thimisu-app",
                 OffsetDateTime.parse("2026-05-03T13:00:00Z")
         )).thenReturn(9L);
-        when(objectMapper.writeValueAsString(any())).thenReturn("{\"ok\":true}");
+        when(serializador.serializar(any())).thenReturn("{\"ok\":true}");
 
         service.registrarProvisionamentoPerfilSistema(
                 cadastroConta,
@@ -91,6 +96,9 @@ class RegistradorPendenciaIntegracaoProdutoServiceTest {
         );
 
         verify(repositorio).registrarOuAtualizar(pendenciaCaptor.capture());
+        verify(serializador).serializar(payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue().pessoaIdCentral()).isEqualTo(77L);
+        assertThat(payloadCaptor.getValue().identificadorPublicoSistema()).isEqualTo("ana.souza");
         NovaPendenciaIntegracaoProduto pendencia = pendenciaCaptor.getValue();
         assertThat(pendencia.clienteEcossistemaId()).isEqualTo(9L);
         assertThat(pendencia.tipoOperacao()).isEqualTo("PROVISIONAR_PERFIL_SISTEMA");

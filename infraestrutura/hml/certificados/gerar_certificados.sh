@@ -1,7 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 DIAS_VALIDOS=${1:-825}
+IP_HML=${2:-127.0.0.1}
+
+python3 - "${IP_HML}" <<'PY'
+import ipaddress
+import sys
+
+try:
+    endereco = ipaddress.ip_address(sys.argv[1])
+except ValueError:
+    raise SystemExit("Informe um endereço IP válido para o certificado HML.")
+if endereco.version != 4:
+    raise SystemExit("O certificado HML aceita somente um endereço IPv4.")
+PY
+
+JAVA_HOME_RESOLVIDO="${JAVA_HOME:-$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^[[:space:]]*java.home = //p' | head -n 1)}"
+CACERTS="${JAVA_HOME_RESOLVIDO}/lib/security/cacerts"
+if [[ ! -r "${CACERTS}" ]]; then
+  echo "Não foi possível localizar o truststore público do Java em ${CACERTS}." >&2
+  exit 1
+fi
+
+IP_SAN="IP:${IP_HML}"
+if [[ "${IP_HML}" == "127.0.0.1" ]]; then
+  IP_SAN=""
+else
+  IP_SAN=",${IP_SAN}"
+fi
 SENHA_KEYSTORE=${MTLS_KEYSTORE_SENHA:-senhaBackchannelHml}
 SENHA_TRUSTSTORE=${MTLS_TRUSTSTORE_SENHA:-senhaBackchannelHml}
 
@@ -29,6 +57,7 @@ ARQUIVOS_GERADOS=(
   eickrono-keycloak.csr
   eickrono-keycloak.crt
   eickrono-keycloak.p12
+  runtime-truststore.p12
 )
 
 rm -f "${ARQUIVOS_GERADOS[@]}"
@@ -98,26 +127,26 @@ EOF
 gerar_certificado \
   "eickrono-autenticacao" \
   "eickrono-autenticacao" \
-  "DNS:eickrono-autenticacao,DNS:auth-hml-interno,DNS:auth-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
+  "DNS:eickrono-autenticacao,DNS:auth-hml-interno,DNS:auth-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1${IP_SAN}" \
   "serverAuth,clientAuth"
 
 gerar_certificado \
   "api-identidade-eickrono" \
   "api-identidade-eickrono" \
-  "DNS:api-identidade-eickrono,DNS:id-hml-interno,DNS:id-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
+  "DNS:api-identidade-eickrono,DNS:id-hml-interno,DNS:id-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1${IP_SAN}" \
   "serverAuth,clientAuth"
 
 gerar_certificado \
   "thimisu-backend" \
   "thimisu-backend" \
-  "DNS:thimisu-backend,DNS:thimisu-backend-hml-interno,DNS:thimisu-backend-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
+  "DNS:thimisu-backend,DNS:thimisu-backend-hml-interno,DNS:thimisu-backend-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1${IP_SAN}" \
   "serverAuth,clientAuth"
 
 gerar_certificado \
   "eickrono-keycloak" \
   "eickrono-keycloak" \
-  "DNS:eickrono-keycloak,DNS:auth-hml-interno,DNS:auth-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1" \
-  "clientAuth"
+  "DNS:eickrono-keycloak,DNS:auth-hml-interno,DNS:auth-hml-interno.hml.eickrono.internal,DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1${IP_SAN}" \
+  "serverAuth,clientAuth"
 
 keytool -importcert -noprompt \
   -alias eickrono-backchannel-ca \
@@ -126,7 +155,24 @@ keytool -importcert -noprompt \
   -storetype PKCS12 \
   -storepass "${SENHA_TRUSTSTORE}"
 
+keytool -importkeystore -noprompt \
+  -srckeystore "${CACERTS}" \
+  -srcstorepass changeit \
+  -destkeystore runtime-truststore.p12 \
+  -deststoretype PKCS12 \
+  -deststorepass "${SENHA_TRUSTSTORE}" >/dev/null
+
+keytool -importcert -noprompt \
+  -alias eickrono-backchannel-ca \
+  -file backchannel-ca.crt \
+  -keystore runtime-truststore.p12 \
+  -storetype PKCS12 \
+  -storepass "${SENHA_TRUSTSTORE}"
+
 echo "Certificados e truststore do backchannel gerados em ${DIR_ATUAL}"
+echo "Certificados incluem SAN IPv4 ${IP_HML}; use o mesmo IP configurado em HML_BIND_ADDRESS."
+echo "runtime-truststore.p12 mantém as CAs públicas do Java e adiciona a CA HML para conexões HTTPS de saída."
+echo "Instale backchannel-ca.crt no iPhone de HML e habilite a confiança total em Ajustes > Geral > Sobre > Ajustes de Confiança de Certificados."
 echo "Se a stack local ja estiver em execucao, recrie os containers que usam mTLS para recarregar keystore/truststore."
 echo "Exemplos:"
 echo "  cd /Users/thiago/Desenvolvedor/flutter/eickrono-autenticacao-servidor/infraestrutura/hml && docker compose up -d --force-recreate eickrono-autenticacao identidade-servidor eickrono-keycloak"

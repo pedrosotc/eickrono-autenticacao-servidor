@@ -1,63 +1,56 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
+import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeAutenticada;
 import com.eickrono.api.identidade.dominio.modelo.FormaAcesso;
 import com.eickrono.api.identidade.dominio.modelo.PerfilIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.TipoFormaAcesso;
-import com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.FormaAcessoRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.PerfilIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.PessoaRepositorioPortaSaida;
 import java.time.OffsetDateTime;
-import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Provisiona e sincroniza a identidade raiz (Pessoa) e a projeção legada de PerfilIdentidade.
  */
-@Service
 public class ProvisionamentoIdentidadeService {
 
     private static final String PROVEDOR_EMAIL = "EMAIL";
 
-    private final PessoaRepositorio pessoaRepositorio;
-    private final FormaAcessoRepositorio formaAcessoRepositorio;
-    private final PerfilIdentidadeRepositorio perfilIdentidadeRepositorio;
+    private final PessoaRepositorioPortaSaida pessoaRepositorio;
+    private final FormaAcessoRepositorioPortaSaida formaAcessoRepositorio;
+    private final PerfilIdentidadeRepositorioPortaSaida perfilIdentidadeRepositorio;
 
-    public ProvisionamentoIdentidadeService(PessoaRepositorio pessoaRepositorio,
-                                            FormaAcessoRepositorio formaAcessoRepositorio,
-                                            PerfilIdentidadeRepositorio perfilIdentidadeRepositorio) {
+    public ProvisionamentoIdentidadeService(PessoaRepositorioPortaSaida pessoaRepositorio,
+                                            FormaAcessoRepositorioPortaSaida formaAcessoRepositorio,
+                                            PerfilIdentidadeRepositorioPortaSaida perfilIdentidadeRepositorio) {
         this.pessoaRepositorio = pessoaRepositorio;
         this.formaAcessoRepositorio = formaAcessoRepositorio;
         this.perfilIdentidadeRepositorio = perfilIdentidadeRepositorio;
     }
 
-    @Transactional
-    public Pessoa provisionarOuAtualizar(Jwt jwt) {
-        Objects.requireNonNull(jwt, "jwt é obrigatório");
+    public Pessoa provisionarOuAtualizar(final IdentidadeAutenticada identidade) {
+        IdentidadeAutenticada identidadeObrigatoria = Objects.requireNonNull(
+                identidade,
+                "identidade é obrigatória");
         return provisionarOuAtualizar(
-                jwt.getSubject(),
-                extrairEmail(jwt),
-                extrairNome(jwt),
-                extrairColecao(jwt, "perfis"),
-                extrairColecao(jwt, "papeis"),
+                identidadeObrigatoria.sub(),
+                identidadeObrigatoria.email(),
+                identidadeObrigatoria.nome(),
+                identidadeObrigatoria.perfis(),
+                identidadeObrigatoria.papeis(),
                 OffsetDateTime.now());
     }
 
-    @Transactional
     public Pessoa provisionarOuAtualizar(String sub, String email, String nome, Set<String> perfis,
                                          Set<String> papeis, OffsetDateTime atualizadoEm) {
         return provisionarOuAtualizarInterno(sub, email, nome, perfis, papeis, atualizadoEm, true);
     }
 
-    @Transactional
     public Pessoa provisionarCadastroPendente(final String sub,
                                               final String email,
                                               final String nome,
@@ -65,28 +58,19 @@ public class ProvisionamentoIdentidadeService {
         return provisionarOuAtualizarInterno(sub, email, nome, Set.of(), Set.of(), atualizadoEm, false);
     }
 
-    @Transactional
     public Pessoa confirmarEmailCadastro(final String sub,
                                          final String email,
                                          final String nomeCompleto,
                                          final OffsetDateTime confirmadoEm) {
-        String subNormalizado = obrigatorio(sub, "sub");
-        String emailNormalizado = obrigatorio(email, "email").toLowerCase(Locale.ROOT);
-        String nomeNormalizado = obrigatorio(nomeCompleto, "nomeCompleto");
-        OffsetDateTime instante = Objects.requireNonNull(confirmadoEm, "confirmadoEm é obrigatório");
-
-        Pessoa salva = provisionarOuAtualizarInterno(
-                subNormalizado,
-                emailNormalizado,
-                nomeNormalizado,
+        return provisionarOuAtualizarInterno(
+                sub,
+                email,
+                nomeCompleto,
                 Set.of(),
                 Set.of(),
-                instante,
+                confirmadoEm,
                 true
         );
-        sincronizarFormaAcessoEmail(salva, emailNormalizado, instante, true);
-        sincronizarPerfilLegado(salva);
-        return salva;
     }
 
     private Pessoa provisionarOuAtualizarInterno(final String sub,
@@ -114,7 +98,6 @@ public class ProvisionamentoIdentidadeService {
         return salva;
     }
 
-    @Transactional
     public FormaAcesso registrarFormaAcessoSocial(Pessoa pessoa, String provedor, String identificador,
                                                   OffsetDateTime vinculadoEm) {
         Pessoa pessoaObrigatoria = Objects.requireNonNull(pessoa, "pessoa é obrigatória");
@@ -182,7 +165,7 @@ public class ProvisionamentoIdentidadeService {
     }
 
     private void sincronizarPerfilLegado(Pessoa pessoa) {
-        PerfilIdentidade perfil = perfilIdentidadeRepositorio.findBySub(pessoa.getSub())
+        PerfilIdentidade perfil = perfilIdentidadeRepositorio.buscarPorSub(pessoa.getSub())
                 .orElseGet(() -> new PerfilIdentidade(
                         pessoa.getSub(),
                         pessoa.getEmail(),
@@ -196,41 +179,7 @@ public class ProvisionamentoIdentidadeService {
                 pessoa.getPerfis(),
                 pessoa.getPapeis(),
                 pessoa.getAtualizadoEm());
-        perfilIdentidadeRepositorio.save(perfil);
-    }
-
-    private String extrairEmail(Jwt jwt) {
-        String email = jwt.getClaimAsString("email");
-        if (email == null || email.isBlank()) {
-            throw new IllegalArgumentException("JWT não contém e-mail para provisionamento");
-        }
-        return email;
-    }
-
-    private String extrairNome(Jwt jwt) {
-        String nome = jwt.getClaimAsString("name");
-        if (nome != null && !nome.isBlank()) {
-            return nome;
-        }
-        String preferredUsername = jwt.getClaimAsString("preferred_username");
-        if (preferredUsername != null && !preferredUsername.isBlank()) {
-            return preferredUsername;
-        }
-        return extrairEmail(jwt);
-    }
-
-    private Set<String> extrairColecao(Jwt jwt, String claim) {
-        Object valor = jwt.getClaims().get(claim);
-        if (valor instanceof Collection<?> colecao) {
-            return colecao.stream()
-                    .filter(Objects::nonNull)
-                    .map(Object::toString)
-                    .collect(Collectors.toCollection(LinkedHashSet::new));
-        }
-        if (valor instanceof String texto && !texto.isBlank()) {
-            return Set.of(texto);
-        }
-        return Set.of();
+        perfilIdentidadeRepositorio.salvar(perfil);
     }
 
     private String obrigatorio(String valor, String nomeCampo) {

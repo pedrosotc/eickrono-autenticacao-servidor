@@ -18,11 +18,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import com.eickrono.api.identidade.aplicacao.excecao.RegistroDispositivoException;
 
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.adaptador.saida.criptografia.HmacSha256JcaAdaptador;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
+import com.eickrono.api.identidade.aplicacao.comando.ConfirmarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.ReenviarCodigosDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.comando.SolicitarRegistroDispositivoComando;
+import com.eickrono.api.identidade.aplicacao.resultado.RegistroDispositivoResultado;
 import com.eickrono.api.identidade.dominio.modelo.AuditoriaEventoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.CanalVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.CodigoVerificacao;
@@ -35,21 +39,16 @@ import com.eickrono.api.identidade.dominio.modelo.StatusCodigoVerificacao;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusTokenDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.AuditoriaEventoIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.CodigoVerificacaoRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.RegistroDispositivoRepositorio;
-import com.eickrono.api.identidade.apresentacao.dto.ConfirmacaoRegistroRequest;
-import com.eickrono.api.identidade.apresentacao.dto.ReenvioCodigoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoRequest;
-import com.eickrono.api.identidade.apresentacao.dto.RegistroDispositivoResponse;
-import org.springframework.security.oauth2.jwt.Jwt;
+import com.eickrono.api.identidade.aplicacao.porta.saida.AuditoriaEventoIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.CodigoVerificacaoRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.RegistroDispositivoRepositorioPortaSaida;
 
 class RegistroDispositivoServiceTest {
 
     private static final Clock CLOCK_FIXO = Clock.fixed(Instant.parse("2024-05-10T12:00:00Z"), ZoneOffset.UTC);
 
     private TokenDispositivoServiceFake tokenDispositivoService;
-    private ProvisionamentoIdentidadeServiceFake provisionamentoIdentidadeService;
+    private PessoaProvisionadaFake pessoaProvisionada;
     private DispositivoIdentidadeServiceFake dispositivoIdentidadeService;
 
     private DispositivoProperties properties;
@@ -62,10 +61,10 @@ class RegistroDispositivoServiceTest {
     private final Map<UUID, RegistroDispositivo> registros = new ConcurrentHashMap<>();
     private final Map<UUID, CodigoVerificacao> codigos = new ConcurrentHashMap<>();
 
-    private RegistroDispositivoRepositorio registroRepositorio() {
-        return (RegistroDispositivoRepositorio) Proxy.newProxyInstance(
-                RegistroDispositivoRepositorio.class.getClassLoader(),
-                new Class<?>[] {RegistroDispositivoRepositorio.class},
+    private RegistroDispositivoRepositorioPortaSaida registroRepositorio() {
+        return (RegistroDispositivoRepositorioPortaSaida) Proxy.newProxyInstance(
+                RegistroDispositivoRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {RegistroDispositivoRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "save" -> salvarRegistroLocal((RegistroDispositivo) Objects.requireNonNull(args)[0]);
                     case "findById" -> Optional.ofNullable(registros.get((UUID) Objects.requireNonNull(args)[0]));
@@ -77,10 +76,10 @@ class RegistroDispositivoServiceTest {
                 });
     }
 
-    private CodigoVerificacaoRepositorio codigoRepositorio() {
-        return (CodigoVerificacaoRepositorio) Proxy.newProxyInstance(
-                CodigoVerificacaoRepositorio.class.getClassLoader(),
-                new Class<?>[] {CodigoVerificacaoRepositorio.class},
+    private CodigoVerificacaoRepositorioPortaSaida codigoRepositorio() {
+        return (CodigoVerificacaoRepositorioPortaSaida) Proxy.newProxyInstance(
+                CodigoVerificacaoRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {CodigoVerificacaoRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "save" -> salvarCodigoLocal((CodigoVerificacao) Objects.requireNonNull(args)[0]);
                     case "hashCode" -> System.identityHashCode(proxy);
@@ -90,12 +89,12 @@ class RegistroDispositivoServiceTest {
                 });
     }
 
-    private AuditoriaEventoIdentidadeRepositorio auditoriaRepositorio() {
-        return (AuditoriaEventoIdentidadeRepositorio) Proxy.newProxyInstance(
-                AuditoriaEventoIdentidadeRepositorio.class.getClassLoader(),
-                new Class<?>[] {AuditoriaEventoIdentidadeRepositorio.class},
+    private AuditoriaEventoIdentidadeRepositorioPortaSaida auditoriaRepositorio() {
+        return (AuditoriaEventoIdentidadeRepositorioPortaSaida) Proxy.newProxyInstance(
+                AuditoriaEventoIdentidadeRepositorioPortaSaida.class.getClassLoader(),
+                new Class<?>[] {AuditoriaEventoIdentidadeRepositorioPortaSaida.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "save" -> {
+                    case "salvar" -> {
                         AuditoriaEventoIdentidade auditoria = (AuditoriaEventoIdentidade) Objects.requireNonNull(args)[0];
                         auditorias.add(auditoria);
                         yield auditoria;
@@ -136,7 +135,7 @@ class RegistroDispositivoServiceTest {
         canalEmail = new CapturadorCanal(CanalVerificacao.EMAIL);
 
         tokenDispositivoService = new TokenDispositivoServiceFake(properties, CLOCK_FIXO);
-        provisionamentoIdentidadeService = new ProvisionamentoIdentidadeServiceFake();
+        pessoaProvisionada = new PessoaProvisionadaFake();
         dispositivoIdentidadeService = new DispositivoIdentidadeServiceFake(CLOCK_FIXO);
 
         registroDispositivoService = new RegistroDispositivoService(
@@ -144,13 +143,15 @@ class RegistroDispositivoServiceTest {
                 codigoRepositorio(),
                 tokenDispositivoService,
                 null,
-                new ClienteContextoPessoaPerfilSistemaFake(provisionamentoIdentidadeService.pessoa()),
+                new ClienteContextoPessoaPerfilSistemaFake(pessoaProvisionada.pessoa()),
                 dispositivoIdentidadeService,
                 properties,
                 auditoriaService,
                 List.of(canalSms, canalEmail),
                 CLOCK_FIXO,
-                null);
+                new HmacSha256JcaAdaptador(),
+                null,
+                (origem, nivel, mensagem, argumentos) -> { });
     }
 
     private RegistroDispositivo salvarRegistroLocal(RegistroDispositivo registro) {
@@ -181,7 +182,7 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve gerar códigos em ambos os canais e registrar auditoria")
     void deveGerarCodigosNosCanais() {
         inicializarServico();
-        RegistroDispositivoResponse resposta = solicitarRegistroPadrao();
+        RegistroDispositivoResultado resposta = solicitarRegistroPadrao();
 
         assertThat(resposta.canaisConfirmacao()).containsExactlyInAnyOrder(CanalVerificacao.EMAIL, CanalVerificacao.SMS);
         assertThat(canalSms.codigos(resposta.registroId())).hasSize(1);
@@ -200,7 +201,7 @@ class RegistroDispositivoServiceTest {
     void naoDeveEmitirTokenAntesDaConfirmacaoDoRegistro() {
         inicializarServico();
 
-        RegistroDispositivoResponse resposta = solicitarRegistroPadrao();
+        RegistroDispositivoResultado resposta = solicitarRegistroPadrao();
 
         assertThat(resposta.status()).isEqualTo(StatusRegistroDispositivo.PENDENTE);
         assertThat(tokenDispositivoService.getQuantidadeEmissoes()).isZero();
@@ -212,13 +213,10 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve gerar apenas código de e-mail quando SMS estiver desabilitado por política")
     void deveGerarApenasCodigoEmailQuandoSmsDesabilitado() {
         inicializarServico(false);
-        RegistroDispositivoRequest request = new RegistroDispositivoRequest();
-        request.setEmail("teste@eickrono.com");
-        request.setFingerprint("ios|iphone14,3|device");
-        request.setPlataforma("IOS");
-        request.setVersaoAplicativo("1.2.3");
+        SolicitarRegistroDispositivoComando request = new SolicitarRegistroDispositivoComando(
+                "teste@eickrono.com", null, "ios|iphone14,3|device", "IOS", "1.2.3", null);
 
-        RegistroDispositivoResponse resposta = registroDispositivoService.solicitarRegistro(request, Optional.of(criarJwt("sub-123")));
+        RegistroDispositivoResultado resposta = registroDispositivoService.solicitarRegistro(request, Optional.of("sub-123"));
 
         assertThat(resposta.canaisConfirmacao()).containsExactly(CanalVerificacao.EMAIL);
         assertThat(canalEmail.codigos(resposta.registroId())).hasSize(1);
@@ -230,13 +228,10 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve cair para e-mail apenas quando o telefone não estiver disponível")
     void deveCairParaEmailQuandoTelefoneNaoEstiverDisponivel() {
         inicializarServico(true);
-        RegistroDispositivoRequest request = new RegistroDispositivoRequest();
-        request.setEmail("teste@eickrono.com");
-        request.setFingerprint("ios|iphone14,3|device");
-        request.setPlataforma("IOS");
-        request.setVersaoAplicativo("1.2.3");
+        SolicitarRegistroDispositivoComando request = new SolicitarRegistroDispositivoComando(
+                "teste@eickrono.com", null, "ios|iphone14,3|device", "IOS", "1.2.3", null);
 
-        RegistroDispositivoResponse resposta = registroDispositivoService.solicitarRegistro(request, Optional.of(criarJwt("sub-123")));
+        RegistroDispositivoResultado resposta = registroDispositivoService.solicitarRegistro(request, Optional.of("sub-123"));
 
         assertThat(resposta.canaisConfirmacao()).containsExactly(CanalVerificacao.EMAIL);
         assertThat(canalEmail.codigos(resposta.registroId())).hasSize(1);
@@ -251,7 +246,7 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve confirmar registro quando códigos estiverem corretos")
     void deveConfirmarRegistro() {
         inicializarServico();
-        RegistroDispositivoResponse resposta = solicitarRegistroPadrao();
+        RegistroDispositivoResultado resposta = solicitarRegistroPadrao();
         RegistroDispositivo registro = Objects.requireNonNull(ultimoRegistro);
 
         String codigoSms = canalSms.codigos(resposta.registroId()).getFirst();
@@ -260,7 +255,7 @@ class RegistroDispositivoServiceTest {
         TokenDispositivo tokenEntidade = new TokenDispositivo(
                 UUID.randomUUID(),
                 registro,
-                dispositivoIdentidadeService.garantirDispositivo(provisionamentoIdentidadeService.pessoa(), registro),
+                dispositivoIdentidadeService.garantirDispositivo(pessoaProvisionada.pessoa(), registro),
                 "sub-123",
                 registro.getFingerprint(),
                 registro.getPlataforma(),
@@ -271,12 +266,10 @@ class RegistroDispositivoServiceTest {
                 OffsetDateTime.now(CLOCK_FIXO).plusHours(48));
         tokenDispositivoService.configurarEmissao(new TokenDispositivoService.TokenEmitido("token-dispositivo", tokenEntidade));
 
-        ConfirmacaoRegistroRequest request = new ConfirmacaoRegistroRequest();
-        request.setCodigoSms(codigoSms);
-        request.setCodigoEmail(codigoEmail);
+        ConfirmarRegistroDispositivoComando request = new ConfirmarRegistroDispositivoComando(codigoSms, codigoEmail);
 
         var respostaConfirmacao = registroDispositivoService.confirmarRegistro(
-                resposta.registroId(), request, Optional.of(criarJwt("sub-123")));
+                resposta.registroId(), request, Optional.of("sub-123"));
 
         assertThat(respostaConfirmacao.tokenDispositivo()).isEqualTo("token-dispositivo");
         assertThat(tokenDispositivoService.getUltimoUsuario()).isEqualTo("sub-123");
@@ -295,18 +288,17 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve lançar exceção quando código informado for inválido")
     void deveRejeitarCodigoInvalido() {
         inicializarServico();
-        RegistroDispositivoResponse resposta = solicitarRegistroPadrao();
+        RegistroDispositivoResultado resposta = solicitarRegistroPadrao();
         RegistroDispositivo registro = Objects.requireNonNull(ultimoRegistro);
 
-        ConfirmacaoRegistroRequest request = new ConfirmacaoRegistroRequest();
-        request.setCodigoSms("000000");
-        request.setCodigoEmail(canalEmail.codigos(resposta.registroId()).getFirst());
+        ConfirmarRegistroDispositivoComando request = new ConfirmarRegistroDispositivoComando(
+                "000000", canalEmail.codigos(resposta.registroId()).getFirst());
 
         assertThatThrownBy(() -> registroDispositivoService.confirmarRegistro(
-                resposta.registroId(), request, Optional.of(criarJwt("sub-123"))))
-                .isInstanceOf(ResponseStatusException.class)
-                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
+                resposta.registroId(), request, Optional.of("sub-123")))
+                .isInstanceOf(RegistroDispositivoException.class)
+                .extracting(ex -> ((RegistroDispositivoException) ex).tipo())
+                .isEqualTo(RegistroDispositivoException.Tipo.CODIGO_INVALIDO);
 
         registro.codigoPorCanal(CanalVerificacao.SMS).ifPresent(codigo ->
                 assertThat(codigo.getTentativas()).isEqualTo(1));
@@ -319,12 +311,10 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve gerar novo código quando limite não foi atingido")
     void deveReenviarComSucesso() {
         inicializarServico();
-        RegistroDispositivoResponse resposta = solicitarRegistroPadrao();
+        RegistroDispositivoResultado resposta = solicitarRegistroPadrao();
         RegistroDispositivo registro = Objects.requireNonNull(ultimoRegistro);
 
-        ReenvioCodigoRequest requisicao = new ReenvioCodigoRequest();
-        requisicao.setReenviarEmail(true);
-        requisicao.setReenviarSms(true);
+        ReenviarCodigosDispositivoComando requisicao = new ReenviarCodigosDispositivoComando(true, true);
 
         registroDispositivoService.reenviarCodigos(resposta.registroId(), requisicao);
 
@@ -340,16 +330,17 @@ class RegistroDispositivoServiceTest {
     @DisplayName("deve lançar quando limite for atingido")
     void deveFalharQuandoLimiteAtingido() {
         inicializarServico();
-        RegistroDispositivoResponse resposta = solicitarRegistroPadrao();
+        RegistroDispositivoResultado resposta = solicitarRegistroPadrao();
         RegistroDispositivo registro = Objects.requireNonNull(ultimoRegistro);
 
         registro.codigoPorCanal(CanalVerificacao.SMS).ifPresent(this::atingirLimiteReenvios);
         registro.codigoPorCanal(CanalVerificacao.EMAIL).ifPresent(this::atingirLimiteReenvios);
 
-        assertThatThrownBy(() -> registroDispositivoService.reenviarCodigos(resposta.registroId(), new ReenvioCodigoRequest()))
-                .isInstanceOf(ResponseStatusException.class)
-                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThatThrownBy(() -> registroDispositivoService.reenviarCodigos(
+                resposta.registroId(), new ReenviarCodigosDispositivoComando(null, null)))
+                .isInstanceOf(RegistroDispositivoException.class)
+                .extracting(ex -> ((RegistroDispositivoException) ex).tipo())
+                .isEqualTo(RegistroDispositivoException.Tipo.LIMITE_REENVIO_ATINGIDO);
     }
 
     /**
@@ -413,7 +404,7 @@ class RegistroDispositivoServiceTest {
         TokenDispositivo token = new TokenDispositivo(
                 UUID.randomUUID(),
                 registro,
-                dispositivoIdentidadeService.garantirDispositivo(provisionamentoIdentidadeService.pessoa(), registro),
+                dispositivoIdentidadeService.garantirDispositivo(pessoaProvisionada.pessoa(), registro),
                 "sub-123",
                 "fingerprint",
                 "IOS",
@@ -452,27 +443,11 @@ class RegistroDispositivoServiceTest {
         }
     }
 
-    private RegistroDispositivoResponse solicitarRegistroPadrao() {
-        RegistroDispositivoRequest request = new RegistroDispositivoRequest();
-        request.setEmail("teste@eickrono.com");
-        request.setTelefone("+55-11-99999-0000");
-        request.setFingerprint("ios|iphone14,3|device");
-        request.setPlataforma("IOS");
-        request.setVersaoAplicativo("1.2.3");
-        request.setChavePublica("chave-publica");
+    private RegistroDispositivoResultado solicitarRegistroPadrao() {
+        SolicitarRegistroDispositivoComando request = new SolicitarRegistroDispositivoComando(
+                "teste@eickrono.com", "+55-11-99999-0000", "ios|iphone14,3|device", "IOS", "1.2.3", "chave-publica");
 
-        return registroDispositivoService.solicitarRegistro(request, Optional.of(criarJwt("sub-123")));
-    }
-
-    private Jwt criarJwt(String sub) {
-        return Jwt.withTokenValue("jwt-teste-" + sub)
-                .header("alg", "none")
-                .subject(sub)
-                .claim("email", "teste@eickrono.com")
-                .claim("name", "Pessoa Teste")
-                .claim("perfis", List.of("CLIENTE"))
-                .claim("papeis", List.of("ROLE_cliente"))
-                .build();
+        return registroDispositivoService.solicitarRegistro(request, Optional.of("sub-123"));
     }
 
     private static class CapturadorCanal implements CanalEnvioCodigo {
@@ -508,7 +483,13 @@ class RegistroDispositivoServiceTest {
         private int quantidadeEmissoes;
 
         TokenDispositivoServiceFake(DispositivoProperties properties, Clock clock) {
-            super(org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.TokenDispositivoRepositorio.class), properties, clock);
+            super(
+                    org.mockito.Mockito.mock(com.eickrono.api.identidade.aplicacao.porta.saida.TokenDispositivoRepositorioPortaSaida.class),
+                    properties,
+                    clock,
+                    new HmacSha256JcaAdaptador(),
+                    null,
+                    (origem, nivel, mensagem, argumentos) -> { });
         }
 
         void configurarEmissao(TokenEmitido emissao) {
@@ -552,15 +533,11 @@ class RegistroDispositivoServiceTest {
         }
     }
 
-    private static class ProvisionamentoIdentidadeServiceFake extends ProvisionamentoIdentidadeService {
+    private static class PessoaProvisionadaFake {
 
         private final Pessoa pessoa;
 
-        ProvisionamentoIdentidadeServiceFake() {
-            super(
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio.class),
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.FormaAcessoRepositorio.class),
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio.class));
+        PessoaProvisionadaFake() {
             this.pessoa = new Pessoa(
                     "sub-123",
                     "teste@eickrono.com",
@@ -574,15 +551,6 @@ class RegistroDispositivoServiceTest {
             return pessoa;
         }
 
-        @Override
-        public Pessoa provisionarOuAtualizar(Jwt jwt) {
-            return pessoa;
-        }
-
-        @Override
-        public Optional<Pessoa> localizarPessoaPorSub(String sub) {
-            return Objects.equals(pessoa.getSub(), sub) ? Optional.of(pessoa) : Optional.empty();
-        }
     }
 
     private static class ClienteContextoPessoaPerfilSistemaFake implements ClienteContextoPessoaPerfilSistema {
@@ -625,8 +593,8 @@ class RegistroDispositivoServiceTest {
 
         DispositivoIdentidadeServiceFake(Clock clock) {
             super(
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.DispositivoIdentidadeRepositorio.class),
-                    org.mockito.Mockito.mock(com.eickrono.api.identidade.dominio.repositorio.PessoaRepositorio.class),
+                    org.mockito.Mockito.mock(com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoIdentidadeRepositorioPortaSaida.class),
+                    org.mockito.Mockito.mock(com.eickrono.api.identidade.aplicacao.porta.saida.PessoaRepositorioPortaSaida.class),
                     clock);
             this.clock = clock;
         }

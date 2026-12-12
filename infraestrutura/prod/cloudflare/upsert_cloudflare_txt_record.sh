@@ -96,7 +96,7 @@ if [ "$dry_run" = "true" ]; then
   echo "[dry-run] GET ${zone_lookup_url}"
   echo "ACTION=upsert-txt-record"
   echo "[dry-run] UPSERT TXT ${record_name}.${zone_name} ttl=${ttl}"
-  echo "CONTENT_PREVIEW=${record_content}"
+  echo "CONTENT_LENGTH=${#record_content}"
   exit 0
 fi
 
@@ -104,9 +104,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROD_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 LOG_WRAPPER="${PROD_DIR}/log_comando_runbook.sh"
 
+curl_config_with_token() {
+  printf 'header = "Authorization: Bearer %s"\n' "$token_value"
+}
+
 cf_api() {
-  curl -fsS \
-    -H "Authorization: Bearer ${token_value}" \
+  curl_config_with_token | curl --config - -fsS \
     -H "Content-Type: application/json" \
     "$@"
 }
@@ -117,6 +120,11 @@ run_logged_curl() {
     return $?
   fi
   "$@"
+}
+
+run_logged_curl_with_token() {
+  curl_config_with_token |
+    run_logged_curl curl --config - "$@"
 }
 
 zone_response="$(cf_api "$zone_lookup_url")"
@@ -155,15 +163,13 @@ jq -n \
 
 if [ -n "$record_id" ]; then
   echo "ACTION=update-record"
-  run_logged_curl curl -fsS -X PUT \
-    -H "Authorization: Bearer ${token_value}" \
+  run_logged_curl_with_token -fsS -o /dev/null -w 'HTTP_STATUS=%{http_code}\n' -X PUT \
     -H "Content-Type: application/json" \
     --data @"$tmp_payload" \
     "https://api.cloudflare.com/client/v4/zones/${zone_id}/dns_records/${record_id}"
 else
   echo "ACTION=create-record"
-  run_logged_curl curl -fsS -X POST \
-    -H "Authorization: Bearer ${token_value}" \
+  run_logged_curl_with_token -fsS -o /dev/null -w 'HTTP_STATUS=%{http_code}\n' -X POST \
     -H "Content-Type: application/json" \
     --data @"$tmp_payload" \
     "https://api.cloudflare.com/client/v4/zones/${zone_id}/dns_records"

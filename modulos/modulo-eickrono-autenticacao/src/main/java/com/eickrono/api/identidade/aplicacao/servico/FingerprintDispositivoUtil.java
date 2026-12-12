@@ -1,25 +1,24 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest;
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
+import com.eickrono.api.identidade.aplicacao.comando.DispositivoSessaoComando;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoDispositivo;
+import com.eickrono.api.identidade.aplicacao.porta.saida.HmacSha256PortaSaida;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
 import java.util.Locale;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import org.springframework.util.StringUtils;
+import java.util.Objects;
 
 final class FingerprintDispositivoUtil {
 
-    private static final String HMAC_ALG = "HmacSHA256";
     private static final HexFormat HEX = HexFormat.of();
 
     private FingerprintDispositivoUtil() {
     }
 
-    static String derivar(final DispositivoSessaoApiRequest dispositivo,
-                          final DispositivoProperties dispositivoProperties) {
+    static String derivar(final DispositivoSessaoComando dispositivo,
+                          final ConfiguracaoDispositivo dispositivoProperties,
+                          final HmacSha256PortaSaida hmacSha256) {
         String base = String.join("|",
                 normalizarObrigatorio(dispositivo.plataforma(), "plataforma").toUpperCase(Locale.ROOT),
                 normalizarOpcional(dispositivo.identificadorInstalacao()),
@@ -30,13 +29,15 @@ final class FingerprintDispositivoUtil {
                 normalizarOpcional(dispositivo.versaoApp())
         );
         String segredo = dispositivoProperties.getToken().getSegredoHmac();
-        if (!StringUtils.hasText(segredo)) {
+        if (segredo == null || segredo.trim().isEmpty()) {
             throw new IllegalStateException("identidade.dispositivo.token.segredo-hmac deve ser configurado");
         }
         try {
-            Mac mac = Mac.getInstance(HMAC_ALG);
-            mac.init(new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), HMAC_ALG));
-            byte[] resultado = mac.doFinal(base.getBytes(StandardCharsets.UTF_8));
+            byte[] resultado = Objects.requireNonNull(hmacSha256, "hmacSha256 é obrigatório")
+                    .calcularHmacSha256(
+                            segredo.getBytes(StandardCharsets.UTF_8),
+                            base.getBytes(StandardCharsets.UTF_8)
+                    );
             return HEX.formatHex(resultado);
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("Falha ao derivar fingerprint do dispositivo", ex);

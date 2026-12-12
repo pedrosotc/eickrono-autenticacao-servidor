@@ -1,7 +1,8 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
-import com.eickrono.api.identidade.infraestrutura.atestacao.AppleAppAttestProperties;
-import com.eickrono.api.identidade.infraestrutura.atestacao.GooglePlayIntegrityProperties;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoAtestacaoApp;
+import com.eickrono.api.identidade.infraestrutura.configuracao.AppleAppAttestProperties;
+import com.eickrono.api.identidade.infraestrutura.configuracao.GooglePlayIntegrityProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -14,9 +15,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
         value = {"EI_EXPOSE_REP", "EI_EXPOSE_REP2"},
         justification = "Spring Boot faz o bind de propriedades aninhadas mutaveis nesses beans de configuracao."
 )
-public class AtestacaoAppProperties {
+public class AtestacaoAppProperties implements ConfiguracaoAtestacaoApp {
 
-    private Duration duracaoDesafio = Duration.ofMinutes(5);
+    private static final Duration DURACAO_DESAFIO_PADRAO = Duration.ofMinutes(5);
+
+    private Duration duracaoDesafio = DURACAO_DESAFIO_PADRAO;
     private String numeroProjetoNuvemAndroid;
     private boolean permitirValidacaoLocalSemProvedorOficial = true;
     private GooglePlayIntegrityProperties google = new GooglePlayIntegrityProperties();

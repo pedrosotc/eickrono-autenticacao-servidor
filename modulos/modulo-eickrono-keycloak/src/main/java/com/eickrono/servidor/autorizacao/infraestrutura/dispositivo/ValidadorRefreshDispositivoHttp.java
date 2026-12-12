@@ -33,6 +33,7 @@ final class ValidadorRefreshDispositivoHttp implements ValidadorRefreshDispositi
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
+    private volatile String clientSecretAtual;
     private volatile String tokenAtual;
     private volatile Instant tokenExpiraEm;
 
@@ -46,6 +47,7 @@ final class ValidadorRefreshDispositivoHttp implements ValidadorRefreshDispositi
         this.configuracao = configuracao;
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
+        this.clientSecretAtual = configuracao.clientSecretInterno();
     }
 
     @Override
@@ -78,6 +80,12 @@ final class ValidadorRefreshDispositivoHttp implements ValidadorRefreshDispositi
         }
     }
 
+    /**
+     * Obtém e mantém em memória um JWT interno até perto do vencimento.
+     * @return token OAuth de serviço.
+     * @throws IOException se a chamada ao Cofre ou ao emissor falhar.
+     * @throws InterruptedException se a chamada for interrompida.
+     */
     private String obterAccessToken() throws IOException, InterruptedException {
         Instant agora = Instant.now();
         if (tokenAtual != null && tokenExpiraEm != null && agora.isBefore(tokenExpiraEm.minus(ANTECEDENCIA_RENOVACAO))) {
@@ -112,20 +120,66 @@ final class ValidadorRefreshDispositivoHttp implements ValidadorRefreshDispositi
         }
     }
 
-    private String corpoToken() {
+    /**
+     * Monta o formulário OAuth usando o segredo local ou o obtido pelo bootstrap mTLS.
+     * @return formulário codificado para o endpoint de tokens.
+     * @throws IOException se não for possível buscar o segredo inicial no Cofre.
+     * @throws InterruptedException se a chamada ao Cofre for interrompida.
+     */
+    private String corpoToken() throws IOException, InterruptedException {
         return "grant_type=client_credentials"
                 + "&client_id=" + urlEncode(configuracao.clientIdInterno())
-                + "&client_secret=" + urlEncode(configuracao.clientSecretInterno());
+                + "&client_secret=" + urlEncode(obterSegredoClienteInterno());
+    }
+
+    /**
+     * Busca o segredo apenas quando necessário e conserva-o em memória até reiniciar o plugin.
+     * @return segredo OAuth do cliente interno.
+     * @throws IOException se o Cofre estiver indisponível ou retornar conteúdo inválido.
+     * @throws InterruptedException se a consulta ao Cofre for interrompida.
+     */
+    private String obterSegredoClienteInterno() throws IOException, InterruptedException {
+        String segredo = clientSecretAtual;
+        if (segredo != null && !segredo.isBlank()) {
+            return segredo;
+        }
+        synchronized (this) {
+            segredo = clientSecretAtual;
+            if (segredo != null && !segredo.isBlank()) {
+                return segredo;
+            }
+            String base = configuracao.urlBaseCofre().replaceFirst("/+$", "");
+            HttpRequest requisicao = HttpRequest.newBuilder()
+                    .uri(URI.create(base + "/api/v1/bootstrap/keycloak/segredo"))
+                    .timeout(configuracao.timeout())
+                    .header("Accept", "text/plain")
+                    .GET()
+                    .build();
+            HttpResponse<String> resposta = httpClient.send(requisicao, HttpResponse.BodyHandlers.ofString());
+            if (resposta.statusCode() != 200 || resposta.body() == null || resposta.body().isBlank()) {
+                throw new IOException("Falha ao obter segredo OAuth inicial do Cofre. status="
+                        + resposta.statusCode());
+            }
+            clientSecretAtual = resposta.body().strip();
+            return clientSecretAtual;
+        }
     }
 
     private static String urlEncode(final String valor) {
         return URLEncoder.encode(Objects.requireNonNull(valor), StandardCharsets.UTF_8);
     }
 
+    /** Mapeia a resposta operacional da API que valida o dispositivo. */
     record PayloadValidacao(boolean valido, String codigo, String mensagem) {
     }
 
+    /** Mapeia os campos mínimos da resposta OAuth do Keycloak. */
     record PayloadToken(String accessToken, long expiresIn) {
+        /**
+         * Cria o mapeamento dos campos padronizados da resposta OAuth.
+         * @param accessToken JWT de serviço emitido pelo Keycloak.
+         * @param expiresIn validade do token em segundos.
+         */
         @com.fasterxml.jackson.annotation.JsonCreator
         PayloadToken(
                 @com.fasterxml.jackson.annotation.JsonProperty("access_token") final String accessToken,
@@ -147,7 +201,9 @@ final class ValidadorRefreshDispositivoHttp implements ValidadorRefreshDispositi
     private static SSLContext criarSslContextSeNecessario(final ConfiguracaoValidacaoRefreshDispositivo configuracao) {
         boolean usarHttpsInterno = usaHttps(configuracao.urlBaseIdentidade());
         boolean usarHttpsKeycloak = usaHttps(configuracao.urlBaseKeycloak());
-        if (!usarHttpsInterno && !usarHttpsKeycloak) {
+        boolean usarHttpsCofre = configuracao.cofreBootstrapHabilitado()
+                && usaHttps(configuracao.urlBaseCofre());
+        if (!usarHttpsInterno && !usarHttpsKeycloak && !usarHttpsCofre) {
             return null;
         }
         if (!configuracao.mtlsHabilitado()) {

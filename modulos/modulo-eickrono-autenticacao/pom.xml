@@ -111,6 +111,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>com.eickrono</groupId>
+            <artifactId>eickrono-arquitetura-clean</artifactId>
+            <version>1.0.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
@@ -168,9 +174,6 @@
                 <version>3.2.5</version>
                 <configuration>
                     <useModulePath>false</useModulePath>
-                    <systemPropertyVariables>
-                        <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
-                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>
@@ -178,8 +181,8 @@
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>3.3.1</version>
                 <configuration>
-                    <configLocation>../../config/checkstyle/checkstyle.xml</configLocation>
-                    <encoding>${project.build.sourceEncoding}</encoding>
+                    <configLocation>com/eickrono/arquitetura/qualidade/checkstyle.xml</configLocation>
+                    <inputEncoding>${project.build.sourceEncoding}</inputEncoding>
                     <consoleOutput>true</consoleOutput>
                     <failsOnError>true</failsOnError>
                 </configuration>
@@ -188,6 +191,11 @@
                         <groupId>com.puppycrawl.tools</groupId>
                         <artifactId>checkstyle</artifactId>
                         <version>${checkstyle.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>com.eickrono</groupId>
+                        <artifactId>eickrono-arquitetura-clean-qualidade-config</artifactId>
+                        <version>1.0.0-SNAPSHOT</version>
                     </dependency>
                 </dependencies>
                 <executions>
@@ -207,8 +215,15 @@
                 <configuration>
                     <effort>max</effort>
                     <threshold>Low</threshold>
-                    <excludeFilterFile>${project.basedir}/../../config/spotbugs/exclude.xml</excludeFilterFile>
+                    <excludeFilterFile>com/eickrono/arquitetura/qualidade/spotbugs-exclude.xml</excludeFilterFile>
                 </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.eickrono</groupId>
+                        <artifactId>eickrono-arquitetura-clean-qualidade-config</artifactId>
+                        <version>1.0.0-SNAPSHOT</version>
+                    </dependency>
+                </dependencies>
                 <executions>
                     <execution>
                         <id>analise-spotbugs</id>

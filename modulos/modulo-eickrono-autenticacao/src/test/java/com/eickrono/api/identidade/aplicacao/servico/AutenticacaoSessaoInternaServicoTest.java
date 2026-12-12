@@ -12,6 +12,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.eickrono.api.identidade.aplicacao.modelo.SessaoInternaAutenticada;
 import com.eickrono.api.identidade.aplicacao.modelo.UsuarioCadastroKeycloakExistente;
 import com.eickrono.api.identidade.infraestrutura.configuracao.SessaoInternaKeycloakProperties;
+import com.eickrono.api.identidade.adaptador.saida.integracao.ClienteSessaoInternaKeycloakHttp;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,14 +57,18 @@ class AutenticacaoSessaoInternaServicoTest {
         when(clienteAdministracaoCadastroKeycloak.buscarUsuarioPorEmail("desconhecido@eickrono.com"))
                 .thenReturn(Optional.empty());
 
-        servico = new AutenticacaoSessaoInternaServico(
+        ClienteSessaoInternaKeycloakHttp clienteSessao = new ClienteSessaoInternaKeycloakHttp(
                 new RestTemplateBuilder(),
                 new com.fasterxml.jackson.databind.ObjectMapper(),
+                properties
+        );
+        servico = new AutenticacaoSessaoInternaServico(
+                clienteSessao,
                 properties,
                 clienteAdministracaoCadastroKeycloak
         );
         RestTemplate restTemplate = Objects.requireNonNull(
-                (RestTemplate) ReflectionTestUtils.getField(servico, "restTemplate"));
+                (RestTemplate) ReflectionTestUtils.getField(clienteSessao, "restTemplate"));
         mockServer = MockRestServiceServer.createServer(restTemplate);
     }
 

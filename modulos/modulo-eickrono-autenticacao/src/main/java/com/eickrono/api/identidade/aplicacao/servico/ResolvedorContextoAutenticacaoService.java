@@ -4,9 +4,7 @@ import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.stereotype.Service;
 
-@Service
 public class ResolvedorContextoAutenticacaoService {
 
     private final CadastroContaInternaServico cadastroContaInternaServico;

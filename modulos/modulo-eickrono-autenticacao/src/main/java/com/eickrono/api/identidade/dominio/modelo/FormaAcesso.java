@@ -1,65 +1,34 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 
 /**
  * Forma de acesso vinculada à pessoa, como e-mail/senha ou login social.
  */
-@Entity
-@Table(name = "pessoas_formas_acesso")
 public class FormaAcesso {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pessoa_id", nullable = false)
     private Pessoa pessoa;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private TipoFormaAcesso tipo;
 
-    @Column(nullable = false)
     private String provedor;
 
-    @Column(nullable = false)
     private String identificador;
 
-    @Column(nullable = false)
     private boolean principal;
 
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
 
-    @Column(name = "verificado_em")
     private OffsetDateTime verificadoEm;
 
-    @Column(name = "nome_exibicao_externo")
     private String nomeExibicaoExterno;
 
-    @Column(name = "url_avatar_externo", length = 2048)
     private String urlAvatarExterno;
 
-    @Column(name = "avatar_externo_atualizado_em")
     private OffsetDateTime avatarExternoAtualizadoEm;
-
-    protected FormaAcesso() {
-        // Construtor protegido para JPA.
-    }
 
     public FormaAcesso(Pessoa pessoa, TipoFormaAcesso tipo, String provedor, String identificador,
                        boolean principal, OffsetDateTime criadoEm, OffsetDateTime verificadoEm) {
@@ -69,6 +38,14 @@ public class FormaAcesso {
     public FormaAcesso(Pessoa pessoa, TipoFormaAcesso tipo, String provedor, String identificador,
                        boolean principal, OffsetDateTime criadoEm, OffsetDateTime verificadoEm,
                        String nomeExibicaoExterno, String urlAvatarExterno, OffsetDateTime avatarExternoAtualizadoEm) {
+        this(null, pessoa, tipo, provedor, identificador, principal, criadoEm, verificadoEm,
+                nomeExibicaoExterno, urlAvatarExterno, avatarExternoAtualizadoEm);
+    }
+
+    private FormaAcesso(Long id, Pessoa pessoa, TipoFormaAcesso tipo, String provedor, String identificador,
+                        boolean principal, OffsetDateTime criadoEm, OffsetDateTime verificadoEm,
+                        String nomeExibicaoExterno, String urlAvatarExterno, OffsetDateTime avatarExternoAtualizadoEm) {
+        this.id = id;
         this.pessoa = Objects.requireNonNull(pessoa, "pessoa é obrigatória");
         this.tipo = Objects.requireNonNull(tipo, "tipo é obrigatório");
         this.provedor = Objects.requireNonNull(provedor, "provedor é obrigatório");
@@ -79,6 +56,14 @@ public class FormaAcesso {
         this.nomeExibicaoExterno = nomeExibicaoExterno;
         this.urlAvatarExterno = urlAvatarExterno;
         this.avatarExternoAtualizadoEm = avatarExternoAtualizadoEm;
+    }
+
+    public static FormaAcesso restaurar(Long id, Pessoa pessoa, TipoFormaAcesso tipo, String provedor,
+                                        String identificador, boolean principal, OffsetDateTime criadoEm,
+                                        OffsetDateTime verificadoEm, String nomeExibicaoExterno,
+                                        String urlAvatarExterno, OffsetDateTime avatarExternoAtualizadoEm) {
+        return new FormaAcesso(id, pessoa, tipo, provedor, identificador, principal, criadoEm, verificadoEm,
+                nomeExibicaoExterno, urlAvatarExterno, avatarExternoAtualizadoEm);
     }
 
     public Long getId() {

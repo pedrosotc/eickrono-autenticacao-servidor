@@ -1,12 +1,21 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoDispositivo;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Propriedades relacionadas ao fluxo de registro de dispositivos.
  */
 @ConfigurationProperties(prefix = "identidade.dispositivo")
-public class DispositivoProperties {
+public class DispositivoProperties implements ConfiguracaoDispositivo {
+
+    private static final int TOKEN_TAMANHO_BYTES_PADRAO = 32;
+    private static final long TOKEN_VALIDADE_HORAS_PADRAO = 720;
+    private static final int CODIGO_TAMANHO_PADRAO = 6;
+    private static final int CODIGO_TENTATIVAS_MAXIMAS_PADRAO = 5;
+    private static final int CODIGO_REENVIOS_MAXIMOS_PADRAO = 3;
+    private static final long CODIGO_EXPIRACAO_HORAS_PADRAO = 9;
+    private static final long TEMPO_MAXIMO_OFFLINE_MINUTOS_PADRAO = 43200;
 
     private final Token token = new Token();
     private final Codigo codigo = new Codigo();
@@ -29,7 +38,7 @@ public class DispositivoProperties {
         return offline;
     }
 
-    public static class Token {
+    public static class Token implements ConfiguracaoDispositivo.Token {
         /**
          * Segredo usado para assinar o token (HMAC).
          */
@@ -37,11 +46,11 @@ public class DispositivoProperties {
         /**
          * Tamanho do token em bytes antes de codificar em Base64.
          */
-        private int tamanhoBytes = 32;
+        private int tamanhoBytes = TOKEN_TAMANHO_BYTES_PADRAO;
         /**
          * Validade padrão do token em horas.
          */
-        private long validadeHoras = 720;
+        private long validadeHoras = TOKEN_VALIDADE_HORAS_PADRAO;
 
         public String getSegredoHmac() {
             return segredoHmac;
@@ -68,15 +77,15 @@ public class DispositivoProperties {
         }
     }
 
-    public static class Codigo {
+    public static class Codigo implements ConfiguracaoDispositivo.Codigo {
         /**
          * Segredo usado para gerar o hash dos códigos (HMAC).
          */
         private String segredoHmac = "change-me-codigo";
-        private int tamanho = 6;
-        private int tentativasMaximas = 5;
-        private int reenviosMaximos = 3;
-        private long expiracaoHoras = 9;
+        private int tamanho = CODIGO_TAMANHO_PADRAO;
+        private int tentativasMaximas = CODIGO_TENTATIVAS_MAXIMAS_PADRAO;
+        private int reenviosMaximos = CODIGO_REENVIOS_MAXIMOS_PADRAO;
+        private long expiracaoHoras = CODIGO_EXPIRACAO_HORAS_PADRAO;
 
         public String getSegredoHmac() {
             return segredoHmac;
@@ -119,7 +128,7 @@ public class DispositivoProperties {
         }
     }
 
-    public static class Onboarding {
+    public static class Onboarding implements ConfiguracaoDispositivo.Onboarding {
         private boolean smsHabilitado = false;
         private String smsFornecedor = "log";
 
@@ -140,9 +149,9 @@ public class DispositivoProperties {
         }
     }
 
-    public static class Offline {
+    public static class Offline implements ConfiguracaoDispositivo.Offline {
         private boolean permitido = true;
-        private long tempoMaximoMinutos = 43200;
+        private long tempoMaximoMinutos = TEMPO_MAXIMO_OFFLINE_MINUTOS_PADRAO;
         private boolean exigeReconciliacao = true;
         private boolean bloquearQuandoTokenRevogado = true;
         private boolean bloquearQuandoTokenExpirado = true;
@@ -204,11 +213,13 @@ public class DispositivoProperties {
         }
 
         public java.util.List<String> getEventosPermitidos() {
-            return eventosPermitidos;
+            return java.util.List.copyOf(eventosPermitidos);
         }
 
         public void setEventosPermitidos(java.util.List<String> eventosPermitidos) {
-            this.eventosPermitidos = eventosPermitidos;
+            this.eventosPermitidos = eventosPermitidos == null
+                    ? new java.util.ArrayList<>()
+                    : new java.util.ArrayList<>(eventosPermitidos);
         }
     }
 }

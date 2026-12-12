@@ -39,6 +39,14 @@ public class ClienteAdministracaoCadastroKeycloakStubConfiguration
     }
 
     @Override
+    public CadastroKeycloakProvisionado criarUsuarioPendente(final String nomeCompleto,
+                                                             final String usuarioAutenticacao,
+                                                             final String emailPrincipal,
+                                                             final String senhaPura) {
+        return criarUsuarioPendente(nomeCompleto, emailPrincipal, senhaPura);
+    }
+
+    @Override
     public void confirmarEmailEAtivarUsuario(final String subjectRemoto,
                                              final String nomeCompleto,
                                              final LocalDate dataNascimento) {
@@ -84,6 +92,11 @@ public class ClienteAdministracaoCadastroKeycloakStubConfiguration
         if (status == null) {
             throw new IllegalStateException("Usuário não encontrado para redefinição de senha no stub do Keycloak.");
         }
+    }
+
+    @Override
+    public void encerrarSessoesUsuario(final String subjectRemoto) {
+        Objects.requireNonNull(subjectRemoto, "subjectRemoto é obrigatório");
     }
 
     @Override

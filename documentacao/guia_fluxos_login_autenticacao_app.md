@@ -2483,15 +2483,34 @@ Bloco usado em cadastro e sessoes:
 
 #### 5.2.4 Vinculo social pendente no cadastro
 
-Quando o cadastro já nasce com contexto social anterior:
+Quando o cadastro inclui redes sociais autenticadas, o contrato atual usa a
+lista `vinculosSociaisConfirmados`:
 
 ```json
 {
-  "provedor": "google",
-  "identificadorExterno": "117200000000000000001",
-  "nomeUsuarioExterno": "pedrosotc@gmail.com"
+  "vinculosSociaisConfirmados": [
+    {
+      "provedor": "google",
+      "tokenExterno": "<access-token-google>",
+      "nomeUsuarioExterno": "pedrosotc@gmail.com",
+      "nomeCompleto": "Thiago Christian Pedroso",
+      "urlAvatarExterno": "https://cdn.test/avatar-google.png",
+      "avatarPreferido": true
+    },
+    {
+      "provedor": "apple",
+      "tokenExterno": "<id-token-apple>",
+      "nonceEsperado": "<nonce-enviado-ao-apple>",
+      "avatarPreferido": false
+    }
+  ]
 }
 ```
+
+O servidor valida cada token com o provedor e deriva dele o identificador
+externo e o e-mail. O app não envia esses valores como identidade confirmada.
+Para Apple, `nonceEsperado` precisa ser o mesmo nonce usado ao solicitar o
+token; o servidor o compara com a claim do token.
 
 ### 5.3 Desafio de atestacao
 
@@ -2558,28 +2577,22 @@ Request representativo:
   "aceitouTermos": true,
   "aceitouPrivacidade": true,
   "plataformaApp": "IOS",
-  "vinculoSocialTemporario": {
-    "provedor": "google",
-    "identificadorExterno": "117200000000000000001",
-    "nomeUsuarioExterno": "pedrosotc@gmail.com",
-    "email": "pedrosotc@gmail.com",
-    "nomeCompleto": "Thiago Christian Pedroso",
-    "urlAvatarExterno": "https://cdn.test/avatar-google.png"
-  },
-  "vinculosSociaisTemporarios": [
+  "vinculosSociaisConfirmados": [
     {
       "provedor": "google",
-      "identificadorExterno": "117200000000000000001",
+      "tokenExterno": "<access-token-google>",
       "nomeUsuarioExterno": "pedrosotc@gmail.com",
-      "email": "pedrosotc@gmail.com",
       "nomeCompleto": "Thiago Christian Pedroso",
-      "urlAvatarExterno": "https://cdn.test/avatar-google.png"
+      "urlAvatarExterno": "https://cdn.test/avatar-google.png",
+      "avatarPreferido": true
     },
     {
       "provedor": "apple",
-      "identificadorExterno": "000000000000000002",
+      "tokenExterno": "<id-token-apple>",
+      "nonceEsperado": "<nonce-enviado-ao-apple>",
       "nomeUsuarioExterno": "pedrosotc.apple",
-      "urlAvatarExterno": "https://cdn.test/avatar-apple.png"
+      "urlAvatarExterno": "https://cdn.test/avatar-apple.png",
+      "avatarPreferido": false
     }
   ],
   "atestacao": {},
@@ -2589,16 +2602,14 @@ Request representativo:
 
 Leitura objetiva:
 
-- `vinculoSocialTemporario` representa a rede social temporaria singular quando
-  houver compatibilidade com payload simples;
-- `vinculosSociaisTemporarios` passa a ser o campo canonico quando o cadastro
-  em andamento agregou mais de uma rede social;
-- no runtime atual do app, o campo singular pode apontar para a rede
-  atualmente escolhida como origem do avatar, enquanto a lista plural carrega o
-  conjunto completo autenticado naquele cadastro.
-- a semântica correta do singular legado é apenas compatibilidade de payload; o
-  backend não pode interpretá-lo como “rede social principal” nem usá-lo para
-  descartar as demais redes do cadastro;
+- `vinculosSociaisConfirmados` é a lista canônica de vínculos enviados no
+  cadastro;
+- cada item precisa conter o token do provedor; para Apple, também precisa
+  conter o nonce usado ao solicitar esse token;
+- o servidor valida token e nonce, e deriva do token o identificador externo e
+  o e-mail;
+- identificador externo e e-mail não são aceitos do app como identidade
+  confirmada;
 - se `Google` e `Apple` estiverem autenticadas e não tiverem sido removidas, as
   duas devem ser persistidas como vínculos da pessoa;
 - a rede escolhida para o avatar principal influencia apenas
@@ -2634,6 +2645,10 @@ Request:
   "codigoTelefone": "654321"
 }
 ```
+
+O app envia a credencial do provedor e metadados opcionais de perfil. O servidor
+obtém `identificadorExterno` e `email` da credencial validada; esses campos não
+fazem parte do corpo público da requisição.
 
 Response representativo:
 
@@ -3709,6 +3724,10 @@ Listar:
 Vincular:
 
 - autentica a rede;
+- envia `tokenExterno` ao endpoint; para Apple, também envia
+  `nonceEsperado` usado na solicitação do token;
+- o servidor valida o token e deriva dele o identificador externo e o e-mail;
+- o app não envia identificador externo nem e-mail como identidade confirmada;
 - associa a rede a conta existente;
 - atualiza a lista de vinculos e o estado de avatar disponivel.
 

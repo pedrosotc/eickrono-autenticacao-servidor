@@ -1,14 +1,5 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,45 +8,25 @@ import java.util.UUID;
 /**
  * Token opaco emitido para um dispositivo autorizado.
  */
-@Entity
-@Table(name = "token_dispositivo")
 public class TokenDispositivo {
 
-    @Id
-    @Column(nullable = false, updatable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "registro_id", nullable = false)
     private RegistroDispositivo registro;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "dispositivo_id")
     private DispositivoIdentidade dispositivo;
 
-    @Column(name = "token_hash", nullable = false, length = 128, unique = true)
     private String tokenHash;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private StatusTokenDispositivo status;
 
-    @Column(name = "emitido_em", nullable = false)
     private OffsetDateTime emitidoEm;
 
-    @Column(name = "expira_em", nullable = false)
     private OffsetDateTime expiraEm;
 
-    @Column(name = "revogado_em")
     private OffsetDateTime revogadoEm;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "motivo_revogacao")
     private MotivoRevogacaoToken motivoRevogacao;
-
-    protected TokenDispositivo() {
-        // Construtor requerido pelo JPA.
-    }
 
     public TokenDispositivo(UUID id,
                             RegistroDispositivo registro,
@@ -71,6 +42,21 @@ public class TokenDispositivo {
         this.status = Objects.requireNonNull(status, "status é obrigatório");
         this.emitidoEm = Objects.requireNonNull(emitidoEm, "emitidoEm é obrigatório");
         this.expiraEm = Objects.requireNonNull(expiraEm, "expiraEm é obrigatório");
+    }
+
+    public static TokenDispositivo restaurar(UUID id,
+                                             RegistroDispositivo registro,
+                                             DispositivoIdentidade dispositivo,
+                                             String tokenHash,
+                                             StatusTokenDispositivo status,
+                                             OffsetDateTime emitidoEm,
+                                             OffsetDateTime expiraEm,
+                                             OffsetDateTime revogadoEm,
+                                             MotivoRevogacaoToken motivoRevogacao) {
+        TokenDispositivo token = new TokenDispositivo(id, registro, dispositivo, tokenHash, status, emitidoEm, expiraEm);
+        token.revogadoEm = revogadoEm;
+        token.motivoRevogacao = motivoRevogacao;
+        return token;
     }
 
     public TokenDispositivo(final UUID id,

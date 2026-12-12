@@ -1,14 +1,5 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,52 +7,29 @@ import java.util.Optional;
 /**
  * Identidade explícita do aparelho vinculada à pessoa.
  */
-@Entity
-@Table(
-        name = "dispositivos_identidade",
-        uniqueConstraints = @UniqueConstraint(name = "uk_dispositivos_identidade_usuario_fingerprint",
-                columnNames = {"usuario_sub", "fingerprint"})
-)
 public class DispositivoIdentidade {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "usuario_sub", nullable = false)
     private String usuarioSub;
 
-    @Column(name = "pessoa_id_perfil")
     private Long pessoaIdPerfil;
 
-    @Column(nullable = false)
     private String fingerprint;
 
-    @Column(nullable = false)
     private String plataforma;
 
-    @Column(name = "versao_app")
     private String versaoAplicativo;
 
-    @Column(name = "chave_publica")
     private String chavePublica;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private StatusDispositivoIdentidade status;
 
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
 
-    @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
 
-    @Column(name = "ultimo_token_emitido_em")
     private OffsetDateTime ultimoTokenEmitidoEm;
-
-    protected DispositivoIdentidade() {
-        // Construtor do JPA.
-    }
 
     public DispositivoIdentidade(String usuarioSub,
                                  Long pessoaIdPerfil,
@@ -81,6 +49,32 @@ public class DispositivoIdentidade {
         this.status = Objects.requireNonNull(status, "status é obrigatório");
         this.criadoEm = Objects.requireNonNull(criadoEm, "criadoEm é obrigatório");
         this.atualizadoEm = Objects.requireNonNull(atualizadoEm, "atualizadoEm é obrigatório");
+    }
+
+    public static DispositivoIdentidade restaurar(Long id,
+                                                  String usuarioSub,
+                                                  Long pessoaIdPerfil,
+                                                  String fingerprint,
+                                                  String plataforma,
+                                                  String versaoAplicativo,
+                                                  String chavePublica,
+                                                  StatusDispositivoIdentidade status,
+                                                  OffsetDateTime criadoEm,
+                                                  OffsetDateTime atualizadoEm,
+                                                  OffsetDateTime ultimoTokenEmitidoEm) {
+        DispositivoIdentidade dispositivo = new DispositivoIdentidade(
+                usuarioSub,
+                pessoaIdPerfil,
+                fingerprint,
+                plataforma,
+                versaoAplicativo,
+                chavePublica,
+                status,
+                criadoEm,
+                atualizadoEm);
+        dispositivo.id = id;
+        dispositivo.ultimoTokenEmitidoEm = ultimoTokenEmitidoEm;
+        return dispositivo;
     }
 
     public DispositivoIdentidade(final Pessoa pessoa,

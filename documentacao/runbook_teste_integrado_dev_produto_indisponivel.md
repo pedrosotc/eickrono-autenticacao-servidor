@@ -36,6 +36,20 @@ Observacao:
 - isso foi suficiente para validar o comportamento funcional da fila e do login
   central.
 
+### Topologia dev atual
+
+A topologia acima registra uma execução histórica. No Compose dev atual, a API
+pública do Thimisu usa HTTPS na porta `8083`; o backchannel mTLS fica na porta
+`8443` do container, acessível apenas pela rede Docker `eickrono_autenticacao_rede_interna_dev`
+como `thimisu-backend`. Não existe mais publicação de `18483` no host. As
+chamadas de Autenticação usam `https://thimisu-backend:8443`, com o certificado
+cliente configurado no container.
+
+As portas mTLS entre serviços, depuração, MailHog e PostgreSQL não devem ser
+abertas para a rede local. O script `preparar_dev_iphone_local.sh --subir-servicos`
+publica no IP do Mac somente os listeners HTTPS necessários ao aplicativo;
+um `docker compose up` executado diretamente fica limitado a `127.0.0.1`.
+
 ## Pre-requisitos
 
 Antes de executar o fluxo:

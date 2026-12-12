@@ -32,11 +32,11 @@ Nota:
 
 ### 2.1 Swagger UI
 
-- `http://localhost:19081/swagger-ui/index.html`
+- `https://localhost:19081/swagger-ui/index.html`
 
 ### 2.2 OpenAPI JSON
 
-- `http://localhost:19081/v3/api-docs`
+- `https://localhost:19081/v3/api-docs`
 
 ### 2.3 Credenciais
 
@@ -47,11 +47,11 @@ Nota:
 
 ### 3.1 Swagger UI
 
-- `http://localhost:18081/swagger-ui/index.html`
+- `https://localhost:18081/swagger-ui/index.html`
 
 ### 3.2 OpenAPI JSON
 
-- `http://localhost:18081/v3/api-docs`
+- `https://localhost:18081/v3/api-docs`
 
 ### 3.3 Credenciais
 
@@ -63,5 +63,5 @@ Nota:
 | Ambiente | Swagger UI | OpenAPI JSON | Credencial |
 | --- | --- | --- | --- |
 | `dev` via compose | `http://127.0.0.1:8081/swagger-ui/index.html` | `http://127.0.0.1:8081/v3/api-docs` | nao exige |
-| `hml` local via compose | `http://localhost:19081/swagger-ui/index.html` | `http://localhost:19081/v3/api-docs` | `swagger / swagger-hml` |
-| `stg` via compose | `http://localhost:18081/swagger-ui/index.html` | `http://localhost:18081/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` |
+| `hml` local via compose | `https://localhost:19081/swagger-ui/index.html` | `https://localhost:19081/v3/api-docs` | `swagger / swagger-hml` |
+| `stg` via compose | `https://localhost:18081/swagger-ui/index.html` | `https://localhost:18081/v3/api-docs` | `swagger / Sw9@Qm2!Tx7#Lp4$Vz8Kr` |

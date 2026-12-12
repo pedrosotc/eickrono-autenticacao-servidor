@@ -50,7 +50,7 @@
         { "name": "EICKRONO_INTERNO_MTLS_KEYSTORE_SENHA", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/shared/mtls-keystore-password-2Ix8LB" },
         { "name": "EICKRONO_INTERNO_MTLS_TRUSTSTORE_SENHA", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/shared/mtls-truststore-password-1oGP18" },
         { "name": "KEYCLOAK_CLIENT_THIMISU_BACKEND_SECRET", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/keycloak/clientes/thimisu-backend/secret-ODcGPv" },
-        { "name": "KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_INTERNO_SECRET", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/keycloak/clientes/autenticacao-servidor/secret-1QhCZx" },
+        { "name": "KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_INTERNO_SECRET", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/keycloak/clientes/eickrono-autenticacao-interno/secret-1QhCZx" },
         { "name": "KEYCLOAK_CLIENT_EICKRONO_KEYCLOAK_SECRET", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/keycloak/clientes/eickrono-keycloak/secret-zHnKx5" },
         { "name": "KEYCLOAK_IDP_THIMISU_GOOGLE_CLIENT_ID", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/idp/google-client-id-Tg3aZ3" },
         { "name": "KEYCLOAK_IDP_THIMISU_GOOGLE_CLIENT_SECRET", "valueFrom": "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/idp/google-client-secret-Wjq8OZ" },

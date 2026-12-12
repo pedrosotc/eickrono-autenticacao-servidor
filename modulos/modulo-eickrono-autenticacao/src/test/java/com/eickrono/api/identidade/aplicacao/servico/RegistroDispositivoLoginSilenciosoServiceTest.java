@@ -8,18 +8,19 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
+import com.eickrono.api.identidade.aplicacao.excecao.RegistroDispositivoException;
+import com.eickrono.api.identidade.adaptador.saida.criptografia.HmacSha256JcaAdaptador;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
-import com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest;
+import com.eickrono.api.identidade.aplicacao.comando.DispositivoSessaoComando;
 import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.TokenDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.DispositivoIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.RegistroDispositivoRepositorio;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.RegistroDispositivoRepositorioPortaSaida;
 import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
 import java.time.Clock;
 import java.time.Instant;
@@ -41,10 +42,10 @@ class RegistroDispositivoLoginSilenciosoServiceTest {
     private static final Clock CLOCK_FIXO = Clock.fixed(Instant.parse("2026-05-05T12:30:00Z"), ZoneOffset.UTC);
 
     @Mock
-    private RegistroDispositivoRepositorio registroDispositivoRepositorio;
+    private RegistroDispositivoRepositorioPortaSaida registroDispositivoRepositorio;
 
     @Mock
-    private DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio;
+    private DispositivoIdentidadeRepositorioPortaSaida dispositivoIdentidadeRepositorio;
 
     @Mock
     private DispositivoIdentidadeService dispositivoIdentidadeService;
@@ -71,6 +72,7 @@ class RegistroDispositivoLoginSilenciosoServiceTest {
                 properties,
                 auditoriaService,
                 CLOCK_FIXO,
+                new HmacSha256JcaAdaptador(),
                 null
         );
     }
@@ -85,7 +87,7 @@ class RegistroDispositivoLoginSilenciosoServiceTest {
                 null,
                 "LIBERADO"
         );
-        DispositivoSessaoApiRequest request = new DispositivoSessaoApiRequest(
+        DispositivoSessaoComando request = new DispositivoSessaoComando(
                 "IOS",
                 "eickrono-thimisu-app",
                 "instalacao-abc",
@@ -142,7 +144,7 @@ class RegistroDispositivoLoginSilenciosoServiceTest {
                 null,
                 "LIBERADO"
         );
-        DispositivoSessaoApiRequest request = new DispositivoSessaoApiRequest(
+        DispositivoSessaoComando request = new DispositivoSessaoComando(
                 "IOS",
                 "eickrono-thimisu-app",
                 "instalacao-abc",
@@ -157,10 +159,11 @@ class RegistroDispositivoLoginSilenciosoServiceTest {
                 .thenReturn(Optional.of(dispositivoBloqueado));
 
         assertThatThrownBy(() -> service.registrar(contexto, request))
-                .isInstanceOf(FluxoPublicoException.class)
+                .isInstanceOf(RegistroDispositivoException.class)
                 .satisfies(throwable -> {
-                    FluxoPublicoException exception = (FluxoPublicoException) throwable;
-                    assertThat(exception.getCodigo()).isEqualTo("dispositivo_nao_liberado");
+                    RegistroDispositivoException exception = (RegistroDispositivoException) throwable;
+                    assertThat(exception.tipo())
+                            .isEqualTo(RegistroDispositivoException.Tipo.DISPOSITIVO_NAO_LIBERADO);
                 });
 
         verify(registroDispositivoRepositorio, never()).save(any());

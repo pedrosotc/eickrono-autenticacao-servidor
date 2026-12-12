@@ -1,66 +1,38 @@
 package com.eickrono.api.identidade.dominio.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 
-@Entity
-@Table(name = "recuperacoes_senha")
 public class RecuperacaoSenha {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "fluxo_id", nullable = false, unique = true)
     private UUID fluxoId;
 
-    @Column(name = "subject_remoto", length = 255)
     private String subjectRemoto;
 
-    @Column(name = "email_principal", nullable = false, length = 255)
     private String emailPrincipal;
 
-    @Column(name = "codigo_email_hash", nullable = false, length = 64)
     private String codigoEmailHash;
 
-    @Column(name = "codigo_email_gerado_em", nullable = false)
     private OffsetDateTime codigoEmailGeradoEm;
 
-    @Column(name = "codigo_email_expira_em", nullable = false)
     private OffsetDateTime codigoEmailExpiraEm;
 
-    @Column(name = "protocolo_suporte", nullable = false, unique = true, length = 40)
     private String protocoloSuporte;
 
-    @Column(name = "tentativas_confirmacao_email", nullable = false)
     private int tentativasConfirmacaoEmail;
 
-    @Column(name = "reenvios_email", nullable = false)
     private int reenviosEmail;
 
-    @Column(name = "codigo_confirmado_em")
     private OffsetDateTime codigoConfirmadoEm;
 
-    @Column(name = "senha_redefinida_em")
     private OffsetDateTime senhaRedefinidaEm;
 
-    @Column(name = "criado_em", nullable = false)
     private OffsetDateTime criadoEm;
 
-    @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
-
-    protected RecuperacaoSenha() {
-        // construtor do JPA
-    }
 
     public RecuperacaoSenha(final UUID fluxoId,
                             final String subjectRemoto,
@@ -70,17 +42,84 @@ public class RecuperacaoSenha {
                             final OffsetDateTime codigoEmailExpiraEm,
                             final OffsetDateTime criadoEm,
                             final OffsetDateTime atualizadoEm) {
+        this(
+                null,
+                fluxoId,
+                subjectRemoto,
+                emailPrincipal,
+                codigoEmailHash,
+                codigoEmailGeradoEm,
+                codigoEmailExpiraEm,
+                gerarProtocoloSuporte(),
+                0,
+                0,
+                null,
+                null,
+                criadoEm,
+                atualizadoEm
+        );
+    }
+
+    private RecuperacaoSenha(final Long id,
+                             final UUID fluxoId,
+                             final String subjectRemoto,
+                             final String emailPrincipal,
+                             final String codigoEmailHash,
+                             final OffsetDateTime codigoEmailGeradoEm,
+                             final OffsetDateTime codigoEmailExpiraEm,
+                             final String protocoloSuporte,
+                             final int tentativasConfirmacaoEmail,
+                             final int reenviosEmail,
+                             final OffsetDateTime codigoConfirmadoEm,
+                             final OffsetDateTime senhaRedefinidaEm,
+                             final OffsetDateTime criadoEm,
+                             final OffsetDateTime atualizadoEm) {
+        this.id = id;
         this.fluxoId = Objects.requireNonNull(fluxoId, "fluxoId é obrigatório");
         this.subjectRemoto = subjectRemoto;
         this.emailPrincipal = Objects.requireNonNull(emailPrincipal, "emailPrincipal é obrigatório");
         this.codigoEmailHash = Objects.requireNonNull(codigoEmailHash, "codigoEmailHash é obrigatório");
         this.codigoEmailGeradoEm = Objects.requireNonNull(codigoEmailGeradoEm, "codigoEmailGeradoEm é obrigatório");
         this.codigoEmailExpiraEm = Objects.requireNonNull(codigoEmailExpiraEm, "codigoEmailExpiraEm é obrigatório");
-        this.protocoloSuporte = gerarProtocoloSuporte();
+        this.protocoloSuporte = Objects.requireNonNull(protocoloSuporte, "protocoloSuporte é obrigatório");
+        this.tentativasConfirmacaoEmail = tentativasConfirmacaoEmail;
+        this.reenviosEmail = reenviosEmail;
+        this.codigoConfirmadoEm = codigoConfirmadoEm;
+        this.senhaRedefinidaEm = senhaRedefinidaEm;
         this.criadoEm = Objects.requireNonNull(criadoEm, "criadoEm é obrigatório");
         this.atualizadoEm = Objects.requireNonNull(atualizadoEm, "atualizadoEm é obrigatório");
-        this.tentativasConfirmacaoEmail = 0;
-        this.reenviosEmail = 0;
+    }
+
+    public static RecuperacaoSenha restaurar(final Long id,
+                                              final UUID fluxoId,
+                                              final String subjectRemoto,
+                                              final String emailPrincipal,
+                                              final String codigoEmailHash,
+                                              final OffsetDateTime codigoEmailGeradoEm,
+                                              final OffsetDateTime codigoEmailExpiraEm,
+                                              final String protocoloSuporte,
+                                              final int tentativasConfirmacaoEmail,
+                                              final int reenviosEmail,
+                                              final OffsetDateTime codigoConfirmadoEm,
+                                              final OffsetDateTime senhaRedefinidaEm,
+                                              final OffsetDateTime criadoEm,
+                                              final OffsetDateTime atualizadoEm) {
+        return new RecuperacaoSenha(
+                id,
+                fluxoId,
+                subjectRemoto,
+                emailPrincipal,
+                codigoEmailHash,
+                codigoEmailGeradoEm,
+                codigoEmailExpiraEm,
+                protocoloSuporte,
+                tentativasConfirmacaoEmail,
+                reenviosEmail,
+                codigoConfirmadoEm,
+                senhaRedefinidaEm,
+                criadoEm,
+                atualizadoEm
+        );
     }
 
     public Long getId() {
@@ -184,13 +223,6 @@ public class RecuperacaoSenha {
     public void marcarSenhaRedefinida(final OffsetDateTime atualizadoEm) {
         this.senhaRedefinidaEm = Objects.requireNonNull(atualizadoEm, "atualizadoEm é obrigatório");
         this.atualizadoEm = atualizadoEm;
-    }
-
-    @PrePersist
-    void assegurarProtocoloSuporte() {
-        if (protocoloSuporte == null || protocoloSuporte.isBlank()) {
-            protocoloSuporte = gerarProtocoloSuporte();
-        }
     }
 
     private static String gerarProtocoloSuporte() {

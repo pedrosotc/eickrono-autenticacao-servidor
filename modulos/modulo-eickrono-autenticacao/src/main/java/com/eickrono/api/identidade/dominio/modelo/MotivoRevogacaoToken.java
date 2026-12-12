@@ -6,5 +6,6 @@ package com.eickrono.api.identidade.dominio.modelo;
 public enum MotivoRevogacaoToken {
     NOVO_DISPOSITIVO_CONFIRMANDO,
     SOLICITACAO_CLIENTE,
+    REDEFINICAO_SENHA,
     EXPIRACAO
 }

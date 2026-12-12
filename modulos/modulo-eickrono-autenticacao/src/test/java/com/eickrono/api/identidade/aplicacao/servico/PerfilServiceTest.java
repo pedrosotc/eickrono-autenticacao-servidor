@@ -4,10 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.eickrono.api.identidade.aplicacao.modelo.IdentidadeAutenticada;
 import com.eickrono.api.identidade.dominio.modelo.PerfilIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.Pessoa;
-import com.eickrono.api.identidade.dominio.repositorio.PerfilIdentidadeRepositorio;
-import com.eickrono.api.identidade.apresentacao.dto.PerfilDto;
+import com.eickrono.api.identidade.aplicacao.porta.saida.PerfilIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.resultado.PerfilIdentidadeResultado;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +23,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 class PerfilServiceTest {
 
     @Mock
-    private PerfilIdentidadeRepositorio perfilRepositorio;
+    private PerfilIdentidadeRepositorioPortaSaida perfilRepositorio;
     @Mock
     private ProvisionamentoIdentidadeService provisionamentoIdentidadeService;
 
@@ -36,13 +37,13 @@ class PerfilServiceTest {
     }
 
     /**
-     * Cenário feliz: o repositório encontra o perfil e esperamos que o DTO traga todos os campos mapeados.
+     * Cenário feliz: o repositório encontra o perfil e o resultado contém todos os campos mapeados.
      * Arrange: configuramos o mock com um PerfilIdentidade preenchido.
      * Act: chamamos buscarPorSub.
      * Assert: garantimos presença e os atributos principais.
      */
     @Test
-    @DisplayName("deve mapear PerfilIdentidade para DTO quando encontrar registro")
+    @DisplayName("deve mapear PerfilIdentidade para resultado quando encontrar registro")
     void deveRetornarPerfilQuandoEncontrar() {
         inicializarServico();
         OffsetDateTime atualizadoEm = OffsetDateTime.parse("2024-06-01T10:00:00Z");
@@ -53,18 +54,18 @@ class PerfilServiceTest {
                 Set.of("CLIENTE"),
                 Set.of("ROLE_cliente"),
                 atualizadoEm);
-        when(perfilRepositorio.findBySub("sub-123")).thenReturn(Optional.of(entidade));
+        when(perfilRepositorio.buscarPorSub("sub-123")).thenReturn(Optional.of(entidade));
 
-        Optional<PerfilDto> resultado = perfilService.buscarPorSub("sub-123");
+        Optional<PerfilIdentidadeResultado> resultado = perfilService.buscarPorSub("sub-123");
 
         assertThat(resultado).isPresent();
-        PerfilDto dto = resultado.orElseThrow();
-        assertThat(dto.sub()).isEqualTo("sub-123");
-        assertThat(dto.email()).isEqualTo("teste@eickrono.com");
-        assertThat(dto.nome()).isEqualTo("Pessoa Teste");
-        assertThat(dto.perfis()).containsExactly("CLIENTE");
-        assertThat(dto.papeis()).containsExactly("ROLE_cliente");
-        assertThat(dto.atualizadoEm()).isEqualTo(atualizadoEm);
+        PerfilIdentidadeResultado perfil = resultado.orElseThrow();
+        assertThat(perfil.sub()).isEqualTo("sub-123");
+        assertThat(perfil.email()).isEqualTo("teste@eickrono.com");
+        assertThat(perfil.nome()).isEqualTo("Pessoa Teste");
+        assertThat(perfil.perfis()).containsExactly("CLIENTE");
+        assertThat(perfil.papeis()).containsExactly("ROLE_cliente");
+        assertThat(perfil.atualizadoEm()).isEqualTo(atualizadoEm);
     }
 
     /**
@@ -74,16 +75,16 @@ class PerfilServiceTest {
     @DisplayName("deve retornar Optional.empty quando perfil não existir")
     void deveRetornarVazioQuandoNaoEncontrar() {
         inicializarServico();
-        when(perfilRepositorio.findBySub("sub-inexistente")).thenReturn(Optional.empty());
+        when(perfilRepositorio.buscarPorSub("sub-inexistente")).thenReturn(Optional.empty());
 
-        Optional<PerfilDto> resultado = perfilService.buscarPorSub("sub-inexistente");
+        Optional<PerfilIdentidadeResultado> resultado = perfilService.buscarPorSub("sub-inexistente");
 
         assertThat(resultado).isEmpty();
     }
 
     @Test
-    @DisplayName("deve provisionar e retornar o perfil quando receber um JWT válido")
-    void deveProvisionarPerfilComJwt() {
+    @DisplayName("deve provisionar e retornar o perfil com uma identidade autenticada")
+    void deveProvisionarPerfilComIdentidadeAutenticada() {
         inicializarServico();
         OffsetDateTime atualizadoEm = OffsetDateTime.parse("2024-06-01T10:00:00Z");
         Jwt jwt = Jwt.withTokenValue("token")
@@ -94,14 +95,15 @@ class PerfilServiceTest {
                 .claim("papeis", Set.of("ROLE_cliente"))
                 .header("alg", "none")
                 .build();
-        when(provisionamentoIdentidadeService.provisionarOuAtualizar(jwt)).thenReturn(new Pessoa(
+        IdentidadeAutenticada identidade = IdentidadeAutenticada.desdeReivindicacoes(jwt.getSubject(), jwt.getClaims());
+        when(provisionamentoIdentidadeService.provisionarOuAtualizar(identidade)).thenReturn(new Pessoa(
                 "sub-456",
                 "novo@eickrono.com",
                 "Pessoa Nova",
                 Set.of("CLIENTE"),
                 Set.of("ROLE_cliente"),
                 atualizadoEm));
-        when(perfilRepositorio.findBySub("sub-456")).thenReturn(Optional.of(new PerfilIdentidade(
+        when(perfilRepositorio.buscarPorSub("sub-456")).thenReturn(Optional.of(new PerfilIdentidade(
                 "sub-456",
                 "novo@eickrono.com",
                 "Pessoa Nova",
@@ -109,10 +111,10 @@ class PerfilServiceTest {
                 Set.of("ROLE_cliente"),
                 atualizadoEm)));
 
-        PerfilDto dto = perfilService.buscarOuProvisionar(jwt);
+        PerfilIdentidadeResultado perfil = perfilService.buscarOuProvisionar(identidade);
 
-        assertThat(dto.sub()).isEqualTo("sub-456");
-        assertThat(dto.email()).isEqualTo("novo@eickrono.com");
-        verify(provisionamentoIdentidadeService).provisionarOuAtualizar(jwt);
+        assertThat(perfil.sub()).isEqualTo("sub-456");
+        assertThat(perfil.email()).isEqualTo("novo@eickrono.com");
+        verify(provisionamentoIdentidadeService).provisionarOuAtualizar(identidade);
     }
 }

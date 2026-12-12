@@ -1,9 +1,10 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoCadastroEmail;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "identidade.cadastro.email")
-public class CadastroEmailProperties {
+public class CadastroEmailProperties implements ConfiguracaoCadastroEmail {
 
     private String fornecedor = "log";
     private String remetente = "no-reply@eickrono.local";

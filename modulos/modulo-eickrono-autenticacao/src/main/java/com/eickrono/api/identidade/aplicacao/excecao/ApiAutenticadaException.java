@@ -2,32 +2,33 @@ package com.eickrono.api.identidade.aplicacao.excecao;
 
 import java.util.Map;
 import java.util.Objects;
-import org.springframework.http.HttpStatus;
 
 public class ApiAutenticadaException extends RuntimeException {
 
-    private final HttpStatus status;
+    private static final int STATUS_CONFLITO = 409;
+
+    private final int statusCode;
     private final String codigo;
     private final Map<String, Object> detalhes;
 
-    public ApiAutenticadaException(final HttpStatus status,
+    public ApiAutenticadaException(final int statusCode,
                                    final String codigo,
                                    final String mensagem) {
-        this(status, codigo, mensagem, null);
+        this(statusCode, codigo, mensagem, null);
     }
 
-    public ApiAutenticadaException(final HttpStatus status,
+    public ApiAutenticadaException(final int statusCode,
                                    final String codigo,
                                    final String mensagem,
                                    final Map<String, Object> detalhes) {
         super(Objects.requireNonNull(mensagem, "mensagem é obrigatória"));
-        this.status = Objects.requireNonNull(status, "status é obrigatório");
+        this.statusCode = statusCode;
         this.codigo = Objects.requireNonNull(codigo, "codigo é obrigatório");
         this.detalhes = detalhes == null || detalhes.isEmpty() ? null : Map.copyOf(detalhes);
     }
 
-    public HttpStatus getStatus() {
-        return status;
+    public int getStatusCode() {
+        return statusCode;
     }
 
     public String getCodigo() {
@@ -41,6 +42,6 @@ public class ApiAutenticadaException extends RuntimeException {
     public static ApiAutenticadaException conflito(final String codigo,
                                                    final String mensagem,
                                                    final Map<String, Object> detalhes) {
-        return new ApiAutenticadaException(HttpStatus.CONFLICT, codigo, mensagem, detalhes);
+        return new ApiAutenticadaException(STATUS_CONFLITO, codigo, mensagem, detalhes);
     }
 }

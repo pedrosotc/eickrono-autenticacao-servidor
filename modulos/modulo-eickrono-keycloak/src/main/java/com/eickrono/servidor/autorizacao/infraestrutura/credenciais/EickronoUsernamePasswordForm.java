@@ -37,7 +37,7 @@ public class EickronoUsernamePasswordForm extends UsernamePasswordForm {
                 return true;
             }
         } catch (RuntimeException ex) {
-            LOGGER.warnf(ex, "Falha ao derivar senha para o usuario %s", user.getUsername());
+            LOGGER.warnf("Falha ao derivar senha para usuario. tipoErro=%s", ex.getClass().getSimpleName());
         }
         return lidarComSenhaInvalida(context, user, clearUser, false);
     }

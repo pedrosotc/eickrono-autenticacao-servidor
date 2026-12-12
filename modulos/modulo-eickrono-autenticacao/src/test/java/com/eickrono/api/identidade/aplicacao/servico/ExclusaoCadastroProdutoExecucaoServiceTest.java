@@ -7,11 +7,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.eickrono.api.identidade.apresentacao.dto.admin.AlvosExclusaoCadastroProdutoApiResposta;
-import com.eickrono.api.identidade.apresentacao.dto.admin.BloqueioExclusaoCadastroProdutoApiResposta;
-import com.eickrono.api.identidade.apresentacao.dto.admin.ExclusaoCadastroProdutoApiRequest;
-import com.eickrono.api.identidade.apresentacao.dto.admin.ExclusaoCadastroProdutoApiResposta;
-import com.eickrono.api.identidade.apresentacao.dto.admin.ItemPlanoExclusaoCadastroProdutoApiResposta;
+import com.eickrono.api.identidade.aplicacao.excecao.ExclusaoCadastroProdutoException;
+import com.eickrono.api.identidade.aplicacao.resultado.AlvosExclusaoCadastroProdutoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.BloqueioExclusaoCadastroProdutoResultado;
+import com.eickrono.api.identidade.aplicacao.comando.ExclusaoCadastroProdutoComando;
+import com.eickrono.api.identidade.aplicacao.resultado.ExclusaoCadastroProdutoResultado;
+import com.eickrono.api.identidade.aplicacao.resultado.ItemPlanoExclusaoCadastroProdutoResultado;
+import com.eickrono.api.identidade.adaptador.saida.persistencia.ExclusaoCadastroProdutoJdbcAdaptador;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -24,7 +26,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class ExclusaoCadastroProdutoExecucaoServiceTest {
@@ -52,32 +53,36 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ExclusaoCadastroProdutoExecucaoService(
+        ExclusaoCadastroProdutoJdbcAdaptador persistencia = new ExclusaoCadastroProdutoJdbcAdaptador(
                 jdbcTemplate,
+                objectMapper
+        );
+        service = new ExclusaoCadastroProdutoExecucaoService(
+                persistencia,
                 dryRunService,
                 List.of(resolvedorProduto),
                 materializadorPendenciaRemocaoAvatarService,
                 clienteAdministracaoCadastroKeycloak,
-                objectMapper
+                (origem, nivel, mensagem, argumentos) -> { }
         );
     }
 
     @Test
     void deveRecusarChamadaDeExecucaoComDryRunVerdadeiro() {
-        ExclusaoCadastroProdutoApiRequest request = request(true);
+        ExclusaoCadastroProdutoComando request = request(true);
 
         assertThatThrownBy(() -> service.executar(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("dryRun=false");
     }
 
     @Test
     void deveBloquearExecucaoQuandoPlanoTiverBloqueio() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta planoAprovado = plano(List.of(), List.of());
-        ExclusaoCadastroProdutoApiResposta planoAtual = plano(
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado planoAprovado = plano(List.of(), List.of());
+        ExclusaoCadastroProdutoResultado planoAtual = plano(
                 List.of(),
-                List.of(new BloqueioExclusaoCadastroProdutoApiResposta(
+                List.of(new BloqueioExclusaoCadastroProdutoResultado(
                         "EICKRONO_PRODUTO",
                         "alvo_invalido",
                         "Alvo invalido."
@@ -87,14 +92,14 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         when(dryRunService.planejar(request, false, CORRELACAO_ID)).thenReturn(planoAtual);
 
         assertThatThrownBy(() -> service.executar(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("diverge do dryRun aprovado");
         verify(resolvedorProduto, never()).executar(any(), any(), any());
     }
 
     @Test
     void deveRecusarExecucaoSemCorrelacaoDoDryRunAprovado() {
-        ExclusaoCadastroProdutoApiRequest request = new ExclusaoCadastroProdutoApiRequest(
+        ExclusaoCadastroProdutoComando request = new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -104,15 +109,15 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         );
 
         assertThatThrownBy(() -> service.executar(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("correlacaoId");
     }
 
     @Test
     void deveMaterializarPendenciaQuandoPlanoExigirRemocaoFisicaDeAvatar() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta plano = plano(
-                List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado plano = plano(
+                List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                         "STORAGE_AVATAR",
                         "MATERIALIZAR_PENDENCIA",
                         "identidade.avatar_usuario.storage_key",
@@ -127,7 +132,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
                 "THIMISU",
                 plano.alvosResolvidos().vinculosProdutoIds()
         )).thenReturn(new MaterializadorPendenciaRemocaoAvatarService.Resultado(
-                List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+                List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                         "EICKRONO_IDENTIDADE_SERVIDOR",
                         "MATERIALIZAR_PENDENCIA",
                         "identidade.pendencias_remocao_avatar_usuario",
@@ -152,9 +157,9 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
 
     @Test
     void deveMarcarFalhaQuandoNaoMaterializarPendenciaDeAvatar() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta plano = plano(
-                List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado plano = plano(
+                List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                         "STORAGE_AVATAR",
                         "MATERIALIZAR_PENDENCIA",
                         "identidade.avatar_usuario.storage_key",
@@ -171,7 +176,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
                 plano.alvosResolvidos().vinculosProdutoIds()
         )).thenReturn(new MaterializadorPendenciaRemocaoAvatarService.Resultado(
                 List.of(),
-                List.of(new BloqueioExclusaoCadastroProdutoApiResposta(
+                List.of(new BloqueioExclusaoCadastroProdutoResultado(
                         "EICKRONO_IDENTIDADE_SERVIDOR",
                         "avatar_pendencia_indisponivel",
                         "Identidade indisponivel."
@@ -179,7 +184,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         ));
 
         assertThatThrownBy(() -> service.executar(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("Identidade indisponivel");
         verify(resolvedorProduto, never()).executar(any(), any(), any());
         verify(jdbcTemplate).update(
@@ -190,16 +195,16 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
 
     @Test
     void deveRemoverUsuarioCentralQuandoPlanoExigirExclusaoCompleta() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta plano = plano(
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado plano = plano(
                 List.of(
-                        new ItemPlanoExclusaoCadastroProdutoApiResposta(
+                        new ItemPlanoExclusaoCadastroProdutoResultado(
                                 "EICKRONO_AUTENTICACAO_SERVIDOR",
                                 "APAGAR",
                                 "autenticacao.usuarios",
                                 1L
                         ),
-                        new ItemPlanoExclusaoCadastroProdutoApiResposta(
+                        new ItemPlanoExclusaoCadastroProdutoResultado(
                                 "KEYCLOAK",
                                 "APAGAR",
                                 "realm eickrono user_entity",
@@ -239,9 +244,9 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
 
     @Test
     void deveExecutarProdutoELimpezaLocalQuandoPlanoForSuportado() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta plano = plano(
-                List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado plano = plano(
+                List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                         "EICKRONO_AUTENTICACAO_SERVIDOR",
                         "APAGAR",
                         "autenticacao.usuarios_clientes_ecossistema",
@@ -254,7 +259,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         when(resolvedorProduto.suporta("THIMISU")).thenReturn(true);
         when(resolvedorProduto.executar("pedrosotc", null, plano.correlacaoId()))
                 .thenReturn(new ResolvedorExclusaoCadastroProdutoService.ResultadoExecucao(
-                        List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+                        List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                                 "EICKRONO_THIMISU_BACKEND",
                                 "APAGAR",
                                 "thimisu.perfis_sistema",
@@ -264,7 +269,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
                 ));
         when(jdbcTemplate.update(any(String.class), any(MapSqlParameterSource.class))).thenReturn(1);
 
-        ExclusaoCadastroProdutoApiResposta resposta = service.executar(request);
+        ExclusaoCadastroProdutoResultado resposta = service.executar(request);
 
         assertThat(resposta).isEqualTo(plano);
         verify(resolvedorProduto).executar("pedrosotc", null, plano.correlacaoId());
@@ -288,9 +293,9 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
 
     @Test
     void deveFalharQuandoPosCondicaoAindaEncontrarVinculoDoProduto() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta plano = plano(
-                List.of(new ItemPlanoExclusaoCadastroProdutoApiResposta(
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado plano = plano(
+                List.of(new ItemPlanoExclusaoCadastroProdutoResultado(
                         "EICKRONO_AUTENTICACAO_SERVIDOR",
                         "APAGAR",
                         "autenticacao.usuarios_clientes_ecossistema",
@@ -311,7 +316,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         )).thenReturn(1L);
 
         assertThatThrownBy(() -> service.executar(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("registros bloqueando novo cadastro");
         verify(jdbcTemplate).update(
                 org.mockito.ArgumentMatchers.contains("SET status = 'FALHOU'"),
@@ -321,8 +326,8 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
 
     @Test
     void deveMarcarFalhaQuandoProdutoNaoExecutar() {
-        ExclusaoCadastroProdutoApiRequest request = request(false);
-        ExclusaoCadastroProdutoApiResposta plano = plano(List.of(), List.of());
+        ExclusaoCadastroProdutoComando request = request(false);
+        ExclusaoCadastroProdutoResultado plano = plano(List.of(), List.of());
         mockDryRunAprovado(request, plano);
         when(dryRunService.planejar(request, false, CORRELACAO_ID)).thenReturn(plano);
         when(jdbcTemplate.update(any(String.class), any(MapSqlParameterSource.class))).thenReturn(1);
@@ -330,7 +335,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         when(resolvedorProduto.executar("pedrosotc", null, plano.correlacaoId()))
                 .thenReturn(new ResolvedorExclusaoCadastroProdutoService.ResultadoExecucao(
                         List.of(),
-                        List.of(new BloqueioExclusaoCadastroProdutoApiResposta(
+                        List.of(new BloqueioExclusaoCadastroProdutoResultado(
                                 "EICKRONO_THIMISU_BACKEND",
                                 "falha_produto",
                                 "Produto falhou."
@@ -338,7 +343,7 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
                 ));
 
         assertThatThrownBy(() -> service.executar(request))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ExclusaoCadastroProdutoException.class)
                 .hasMessageContaining("Produto falhou");
         verify(jdbcTemplate).update(
                 org.mockito.ArgumentMatchers.contains("SET status = 'FALHOU'"),
@@ -346,8 +351,8 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         );
     }
 
-    private static ExclusaoCadastroProdutoApiRequest request(final boolean dryRun) {
-        return new ExclusaoCadastroProdutoApiRequest(
+    private static ExclusaoCadastroProdutoComando request(final boolean dryRun) {
+        return new ExclusaoCadastroProdutoComando(
                 "THIMISU",
                 "pedrosotc",
                 null,
@@ -357,13 +362,13 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         );
     }
 
-    private static ExclusaoCadastroProdutoApiResposta plano(
-            final List<ItemPlanoExclusaoCadastroProdutoApiResposta> acoes,
-            final List<BloqueioExclusaoCadastroProdutoApiResposta> bloqueios) {
-        return new ExclusaoCadastroProdutoApiResposta(
+    private static ExclusaoCadastroProdutoResultado plano(
+            final List<ItemPlanoExclusaoCadastroProdutoResultado> acoes,
+            final List<BloqueioExclusaoCadastroProdutoResultado> bloqueios) {
+        return new ExclusaoCadastroProdutoResultado(
                 CORRELACAO_ID,
                 false,
-                new AlvosExclusaoCadastroProdutoApiResposta(
+                new AlvosExclusaoCadastroProdutoResultado(
                         "THIMISU",
                         "pedrosotc",
                         null,
@@ -376,8 +381,8 @@ class ExclusaoCadastroProdutoExecucaoServiceTest {
         );
     }
 
-    private void mockDryRunAprovado(final ExclusaoCadastroProdutoApiRequest request,
-                                    final ExclusaoCadastroProdutoApiResposta plano) {
+    private void mockDryRunAprovado(final ExclusaoCadastroProdutoComando request,
+                                    final ExclusaoCadastroProdutoResultado plano) {
         try {
             when(jdbcTemplate.queryForList(
                     org.mockito.ArgumentMatchers.contains("FROM auditoria.exclusoes_cadastro_produto"),

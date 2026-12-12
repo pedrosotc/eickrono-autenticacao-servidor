@@ -20,7 +20,7 @@ Hoje o ambiente muda em dois eixos ao mesmo tempo:
 Exemplos correntes:
 
 - `http://localhost:8080/realms/eickrono/...`
-- `http://localhost:18080/realms/eickrono/...`
+- `https://localhost:18080/realms/eickrono/...`
 - `https://oidc-stg.eickrono.store/realms/eickrono/...`
 - `https://oidc.eickrono.com/realms/eickrono/...`
 

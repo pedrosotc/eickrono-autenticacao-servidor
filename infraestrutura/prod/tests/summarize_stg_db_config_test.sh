@@ -78,7 +78,7 @@ EOF
   assert_contains "$output" "thimisu-db-interno.stg.eickrono.internal"
   assert_contains "$output" "5434"
   assert_contains "$output" "eickrono_thimisu_stg_v2"
-  assert_contains "$output" "arn:aws:secretsmanager:sa-east-1:531708494702:secret:/eickrono/stg/thimisu/db-password-XYZ"
+  assert_contains "$output" "sim"
 
   rm -rf "$tmpdir"
 }

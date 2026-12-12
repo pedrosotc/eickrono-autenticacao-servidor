@@ -425,7 +425,7 @@ https://oidc-dev.eickrono.online/realms/eickrono/broker/google/endpoint
 | `dev` | `eickrono-keycloak-dev` | `http://localhost:8080/realms/eickrono/broker/google/endpoint` |
 | `stg` | `eickrono-keycloak-stg` | `https://oidc-stg.eickrono.store/realms/eickrono/broker/google/endpoint` |
 | `stg` | `eickrono-keycloak-stg` | `https://oidc-stg.eickrono.com/realms/eickrono/broker/google/endpoint` |
-| `stg` | `eickrono-keycloak-stg` | `http://localhost:18080/realms/eickrono/broker/google/endpoint` |
+| `stg` | `eickrono-keycloak-stg` | `https://localhost:18080/realms/eickrono/broker/google/endpoint` |
 | `prod` | `eickrono-keycloak-prod` | `https://oidc.eickrono.com/realms/eickrono/broker/google/endpoint` |
 
    Observacoes:

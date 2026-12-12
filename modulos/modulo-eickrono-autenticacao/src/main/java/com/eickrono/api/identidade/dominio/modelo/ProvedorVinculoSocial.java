@@ -12,18 +12,22 @@ public enum ProvedorVinculoSocial {
     APPLE(true, false, "apple"),
     FACEBOOK(false, true, "facebook"),
     LINKEDIN(true, true, "linkedin"),
-    INSTAGRAM(false, true, "instagram");
+    INSTAGRAM(false, true, "instagram"),
+    X(false, true, "x");
 
     private final String aliasApi;
     private final boolean trustEmail;
     private final boolean suportaAvatarPerfil;
+    private final String[] aliasesAceitos;
 
     ProvedorVinculoSocial(final boolean trustEmail,
                           final boolean suportaAvatarPerfil,
-                          final String aliasApi) {
+                          final String aliasApi,
+                          final String... aliasesAceitos) {
+        this.aliasApi = aliasApi;
         this.trustEmail = trustEmail;
         this.suportaAvatarPerfil = suportaAvatarPerfil;
-        this.aliasApi = aliasApi;
+        this.aliasesAceitos = aliasesAceitos;
     }
 
     public String getAliasApi() {
@@ -48,7 +52,8 @@ public enum ProvedorVinculoSocial {
         }
         String aliasNormalizado = alias.trim().toLowerCase(Locale.ROOT);
         return Arrays.stream(values())
-                .filter(provedor -> provedor.aliasApi.equals(aliasNormalizado))
+                .filter(provedor -> provedor.aliasApi.equals(aliasNormalizado)
+                        || Arrays.stream(provedor.aliasesAceitos).anyMatch(aliasNormalizado::equals))
                 .findFirst();
     }
 }

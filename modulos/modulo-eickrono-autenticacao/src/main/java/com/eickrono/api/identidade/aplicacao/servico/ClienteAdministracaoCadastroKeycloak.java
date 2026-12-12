@@ -10,6 +10,13 @@ public interface ClienteAdministracaoCadastroKeycloak {
 
     CadastroKeycloakProvisionado criarUsuarioPendente(String nomeCompleto, String emailPrincipal, String senhaPura);
 
+    CadastroKeycloakProvisionado criarUsuarioPendente(
+            String nomeCompleto,
+            String usuarioAutenticacao,
+            String emailPrincipal,
+            String senhaPura
+    );
+
     void confirmarEmailEAtivarUsuario(String subjectRemoto, String nomeCompleto, LocalDate dataNascimento);
 
     void removerUsuarioPendente(String subjectRemoto);
@@ -23,4 +30,6 @@ public interface ClienteAdministracaoCadastroKeycloak {
     void vincularIdentidadeFederada(String subjectRemoto, IdentidadeFederadaKeycloak identidadeFederada);
 
     void redefinirSenha(String subjectRemoto, String senhaPura);
+
+    void encerrarSessoesUsuario(String subjectRemoto);
 }

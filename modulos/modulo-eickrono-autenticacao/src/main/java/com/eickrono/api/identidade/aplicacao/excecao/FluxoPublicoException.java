@@ -2,32 +2,33 @@ package com.eickrono.api.identidade.aplicacao.excecao;
 
 import java.util.Map;
 import java.util.Objects;
-import org.springframework.http.HttpStatus;
 
 public class FluxoPublicoException extends RuntimeException {
 
-    private final HttpStatus status;
+    private static final int STATUS_CONFLITO = 409;
+
+    private final int statusCode;
     private final String codigo;
     private final Map<String, Object> detalhes;
 
-    public FluxoPublicoException(final HttpStatus status,
+    public FluxoPublicoException(final int statusCode,
                                  final String codigo,
                                  final String mensagem) {
-        this(status, codigo, mensagem, null);
+        this(statusCode, codigo, mensagem, null);
     }
 
-    public FluxoPublicoException(final HttpStatus status,
+    public FluxoPublicoException(final int statusCode,
                                  final String codigo,
                                  final String mensagem,
                                  final Map<String, Object> detalhes) {
         super(Objects.requireNonNull(mensagem, "mensagem é obrigatória"));
-        this.status = Objects.requireNonNull(status, "status é obrigatório");
+        this.statusCode = statusCode;
         this.codigo = Objects.requireNonNull(codigo, "codigo é obrigatório");
         this.detalhes = detalhes == null || detalhes.isEmpty() ? null : Map.copyOf(detalhes);
     }
 
-    public HttpStatus getStatus() {
-        return status;
+    public int getStatusCode() {
+        return statusCode;
     }
 
     public String getCodigo() {
@@ -39,6 +40,6 @@ public class FluxoPublicoException extends RuntimeException {
     }
 
     public static FluxoPublicoException conflito(final String codigo, final String mensagem) {
-        return new FluxoPublicoException(HttpStatus.CONFLICT, codigo, mensagem);
+        return new FluxoPublicoException(STATUS_CONFLITO, codigo, mensagem);
     }
 }

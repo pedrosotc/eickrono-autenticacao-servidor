@@ -1,7 +1,7 @@
 package com.eickrono.api.identidade.infraestrutura.configuracao;
 
-import com.eickrono.api.identidade.infraestrutura.atestacao.AppleAppAttestProperties;
-import com.eickrono.api.identidade.infraestrutura.atestacao.GooglePlayIntegrityProperties;
+import com.eickrono.api.identidade.infraestrutura.configuracao.AppleAppAttestProperties;
+import com.eickrono.api.identidade.infraestrutura.configuracao.GooglePlayIntegrityProperties;
 import jakarta.annotation.PostConstruct;
 import java.util.Objects;
 import org.springframework.context.annotation.Configuration;

@@ -56,6 +56,14 @@ replace_placeholder_ou_padrao() {
   mv "$arquivo_tmp" "$arquivo"
 }
 
+replace_placeholder_se_existir() {
+  arquivo="$1"
+  chave="$2"
+  if grep -Fq "\${$chave}" "$arquivo"; then
+    replace_placeholder "$arquivo" "$chave"
+  fi
+}
+
 mkdir -p "$TARGET_DIR"
 find "$TARGET_DIR" -maxdepth 1 -type f -name '*-realm.json' -delete
 
@@ -88,7 +96,13 @@ for origem in "$SOURCE_DIR"/$REALM_FILES_PATTERN; do
   replace_placeholder_ou_padrao "$destino" "KEYCLOAK_IDP_THIMISU_X_CLIENT_SECRET" "trocar-x-client-secret" "KEYCLOAK_IDP_X_CLIENT_SECRET"
   replace_placeholder "$destino" "KEYCLOAK_CLIENT_THIMISU_BACKEND_SECRET"
   replace_placeholder "$destino" "KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_INTERNO_SECRET"
+  replace_placeholder "$destino" "KEYCLOAK_CLIENT_EICKRONO_AUTENTICACAO_ADMIN_SECRET"
   replace_placeholder "$destino" "KEYCLOAK_CLIENT_EICKRONO_KEYCLOAK_SECRET"
+  replace_placeholder "$destino" "KEYCLOAK_CLIENT_EICKRONO_COFRE_RADAR_SECRET"
+  replace_placeholder "$destino" "KEYCLOAK_CLIENT_EICKRONO_COFRE_PROVISIONADOR_SECRET"
+  replace_placeholder_se_existir "$destino" "KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_COFRE_SECRET"
+  replace_placeholder_se_existir "$destino" "KEYCLOAK_CLIENT_EICKRONO_PAGAMENTO_SERVIDOR_SECRET"
+  replace_placeholder_se_existir "$destino" "KEYCLOAK_CLIENT_SUPORTE_PAGAMENTOS_SECRET"
 done
 
 exec "$KEYCLOAK_BIN" "$@" --import-realm

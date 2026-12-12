@@ -1,48 +1,46 @@
 package com.eickrono.api.identidade.aplicacao.servico;
 
-import com.eickrono.api.identidade.aplicacao.excecao.FluxoPublicoException;
+import com.eickrono.api.identidade.aplicacao.porta.saida.SincronizacaoModeloMultiappPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.HmacSha256PortaSaida;
+import com.eickrono.api.identidade.aplicacao.excecao.RegistroDispositivoException;
 import com.eickrono.api.identidade.aplicacao.modelo.ContextoPessoaPerfilSistema;
 import com.eickrono.api.identidade.aplicacao.modelo.DispositivoSessaoRegistrado;
-import com.eickrono.api.identidade.apresentacao.dto.fluxo.DispositivoSessaoApiRequest;
+import com.eickrono.api.identidade.aplicacao.comando.DispositivoSessaoComando;
 import com.eickrono.api.identidade.dominio.modelo.DispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.RegistroDispositivo;
 import com.eickrono.api.identidade.dominio.modelo.StatusDispositivoIdentidade;
 import com.eickrono.api.identidade.dominio.modelo.StatusRegistroDispositivo;
-import com.eickrono.api.identidade.dominio.repositorio.DispositivoIdentidadeRepositorio;
-import com.eickrono.api.identidade.dominio.repositorio.RegistroDispositivoRepositorio;
-import com.eickrono.api.identidade.infraestrutura.configuracao.DispositivoProperties;
-import jakarta.transaction.Transactional;
+import com.eickrono.api.identidade.aplicacao.porta.saida.DispositivoIdentidadeRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.porta.saida.RegistroDispositivoRepositorioPortaSaida;
+import com.eickrono.api.identidade.aplicacao.modelo.ConfiguracaoDispositivo;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
 
-@Service
 public class RegistroDispositivoLoginSilenciosoService {
 
-    private final RegistroDispositivoRepositorio registroDispositivoRepositorio;
-    private final DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio;
+    private final RegistroDispositivoRepositorioPortaSaida registroDispositivoRepositorio;
+    private final DispositivoIdentidadeRepositorioPortaSaida dispositivoIdentidadeRepositorio;
     private final DispositivoIdentidadeService dispositivoIdentidadeService;
     private final TokenDispositivoService tokenDispositivoService;
-    private final DispositivoProperties dispositivoProperties;
+    private final ConfiguracaoDispositivo dispositivoProperties;
     private final AuditoriaService auditoriaService;
     private final Clock clock;
-    private final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService;
+    private final HmacSha256PortaSaida hmacSha256;
+    private final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService;
 
-    @Autowired
     public RegistroDispositivoLoginSilenciosoService(
-            final RegistroDispositivoRepositorio registroDispositivoRepositorio,
-            final DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio,
+            final RegistroDispositivoRepositorioPortaSaida registroDispositivoRepositorio,
+            final DispositivoIdentidadeRepositorioPortaSaida dispositivoIdentidadeRepositorio,
             final DispositivoIdentidadeService dispositivoIdentidadeService,
             final TokenDispositivoService tokenDispositivoService,
-            final DispositivoProperties dispositivoProperties,
+            final ConfiguracaoDispositivo dispositivoProperties,
             final AuditoriaService auditoriaService,
             final Clock clock,
-            final SincronizacaoModeloMultiappService sincronizacaoModeloMultiappService) {
+            final HmacSha256PortaSaida hmacSha256,
+            final SincronizacaoModeloMultiappPortaSaida sincronizacaoModeloMultiappService) {
         this.registroDispositivoRepositorio = Objects.requireNonNull(
                 registroDispositivoRepositorio, "registroDispositivoRepositorio é obrigatório");
         this.dispositivoIdentidadeRepositorio = Objects.requireNonNull(
@@ -55,17 +53,19 @@ public class RegistroDispositivoLoginSilenciosoService {
                 dispositivoProperties, "dispositivoProperties é obrigatório");
         this.auditoriaService = Objects.requireNonNull(auditoriaService, "auditoriaService é obrigatório");
         this.clock = Objects.requireNonNull(clock, "clock é obrigatório");
+        this.hmacSha256 = Objects.requireNonNull(hmacSha256, "hmacSha256 é obrigatório");
         this.sincronizacaoModeloMultiappService = sincronizacaoModeloMultiappService;
     }
 
     public RegistroDispositivoLoginSilenciosoService(
-            final RegistroDispositivoRepositorio registroDispositivoRepositorio,
-            final DispositivoIdentidadeRepositorio dispositivoIdentidadeRepositorio,
+            final RegistroDispositivoRepositorioPortaSaida registroDispositivoRepositorio,
+            final DispositivoIdentidadeRepositorioPortaSaida dispositivoIdentidadeRepositorio,
             final DispositivoIdentidadeService dispositivoIdentidadeService,
             final TokenDispositivoService tokenDispositivoService,
-            final DispositivoProperties dispositivoProperties,
+            final ConfiguracaoDispositivo dispositivoProperties,
             final AuditoriaService auditoriaService,
-            final Clock clock) {
+            final Clock clock,
+            final HmacSha256PortaSaida hmacSha256) {
         this(
                 registroDispositivoRepositorio,
                 dispositivoIdentidadeRepositorio,
@@ -74,15 +74,15 @@ public class RegistroDispositivoLoginSilenciosoService {
                 dispositivoProperties,
                 auditoriaService,
                 clock,
+                hmacSha256,
                 null
         );
     }
 
-    @Transactional
     public DispositivoSessaoRegistrado registrar(final ContextoPessoaPerfilSistema contexto,
-                                                 final DispositivoSessaoApiRequest dispositivo) {
+                                                 final DispositivoSessaoComando dispositivo) {
         ContextoPessoaPerfilSistema contextoObrigatorio = Objects.requireNonNull(contexto, "contexto é obrigatório");
-        DispositivoSessaoApiRequest dispositivoObrigatorio = Objects.requireNonNull(
+        DispositivoSessaoComando dispositivoObrigatorio = Objects.requireNonNull(
                 dispositivo, "dispositivo é obrigatório");
         OffsetDateTime agora = OffsetDateTime.now(clock);
         String fingerprint = derivarFingerprint(dispositivoObrigatorio);
@@ -139,15 +139,14 @@ public class RegistroDispositivoLoginSilenciosoService {
         if (dispositivo.getStatus() == StatusDispositivoIdentidade.ATIVO) {
             return;
         }
-        throw new FluxoPublicoException(
-                HttpStatus.LOCKED,
-                "dispositivo_nao_liberado",
+        throw new RegistroDispositivoException(
+                RegistroDispositivoException.Tipo.DISPOSITIVO_NAO_LIBERADO,
                 "Este dispositivo não está liberado para uso com a conta."
         );
     }
 
-    private String derivarFingerprint(final DispositivoSessaoApiRequest dispositivo) {
-        return FingerprintDispositivoUtil.derivar(dispositivo, dispositivoProperties);
+    private String derivarFingerprint(final DispositivoSessaoComando dispositivo) {
+        return FingerprintDispositivoUtil.derivar(dispositivo, dispositivoProperties, hmacSha256);
     }
 
     private String normalizarObrigatorio(final String valor, final String campo) {
